@@ -161,6 +161,12 @@ export async function migrate() {
     await db.insert(s.settings).values({ key: "mig_team_officials", value: new Date().toISOString() }).onConflictDoNothing();
     console.log("✓ فئة إداري الفريق");
   }
+  // 21) تسمية فئة الكبار «أكابر» كما في قرارات الاتحاد (بدل «الفريق الأول»)
+  const [ak] = await db.select().from(s.ageCategories).where(eq(s.ageCategories.name, "أكابر"));
+  if (!ak) {
+    const r = await db.execute(sql`update age_categories set name = 'أكابر' where name in ('الفريق الأول', 'الفريق الاول', 'فريق أول', 'فريق اول', 'الفريق الأول (مفتوحة)')`);
+    console.log("✓ تسمية فئة أكابر", (r as { rowCount?: number }).rowCount ?? "");
+  }
   console.log("✓ اكتمل ترحيل البيانات");
 }
 

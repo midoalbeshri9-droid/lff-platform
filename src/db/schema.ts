@@ -106,7 +106,7 @@ export const registrationWindows = pgTable("registration_windows", {
 export const ageCategories = pgTable("age_categories", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
-  maxAge: integer("max_age"), // null = الفريق الأول
+  maxAge: integer("max_age"), // null = أكابر
   maxForeign: integer("max_foreign"), // الحد الأقصى للتعاقد مع الأجانب لكل نادٍ في هذه الفئة (null = بلا حد)
   sortOrder: integer("sort_order").notNull().default(0),
   isActive: boolean("is_active").notNull().default(true),

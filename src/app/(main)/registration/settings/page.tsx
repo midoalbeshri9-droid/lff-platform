@@ -128,7 +128,7 @@ export default async function RegSettings({ searchParams }: { searchParams: SP }
       <div className="grid g2">
         <div className="card" id="cats">
           <h2>الفئات العمرية</h2>
-          <p className="muted">تُحسب الفئة تلقائيًا: (سنة بداية الموسم − سنة الميلاد) ≤ الحد الأقصى. الفئة بلا حد = الفريق الأول.<br />خانة «أجانب»: الحد الأقصى للاعبين الأجانب الذين يحق لكل نادٍ التعاقد معهم في هذه الفئة (فارغة = بلا حد).</p>
+          <p className="muted">تُحسب الفئة تلقائيًا: (سنة بداية الموسم − سنة الميلاد) ≤ الحد الأقصى. الفئة بلا حد = أكابر.<br />خانة «أجانب»: الحد الأقصى للاعبين الأجانب الذين يحق لكل نادٍ التعاقد معهم في هذه الفئة (فارغة = بلا حد).</p>
           {cats.map((c) => (
             <form key={c.id} action={saveCategory} className="row" style={{ marginBottom: ".4rem" }}>
               <input type="hidden" name="id" value={c.id} />

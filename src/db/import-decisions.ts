@@ -158,7 +158,7 @@ async function run(apply: boolean, file: string, reportFile: string) {
     }
   }
   if (warn.length) out.push("", `■ تنبيهات (${warn.length}):`, ...[...new Set(warn)].map((x) => "  - " + x));
-  if (apply) await db.insert(s.auditLogs).values({ userName: BY, action: "إدخال قرارات الأسابيع الأولى", entity: "Competition", entityId: String(c.id), details: JSON.stringify({ decisions: D.map((d) => d.number) }) });
+  if (apply) await db.insert(s.auditLogs).values({ userName: BY, action: `إدخال قرارات لجنة المسابقات (${D.map((d) => d.number).join("، ")})`, entity: "Competition", entityId: String(c.id), details: JSON.stringify({ decisions: D.map((d) => d.number) }) });
   out.unshift(apply ? "✓ نُفِّذ إدخال القرارات" : "فحص — لم يتغير شيء");
   writeFileSync(reportFile, out.join("\r\n"), "utf8");
   console.log(out[0], `— تنبيهات: ${new Set(warn).size}. التقرير: ${reportFile}`);

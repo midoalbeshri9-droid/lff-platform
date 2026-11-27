@@ -35,7 +35,7 @@ export default async function Competitions({ searchParams }: { searchParams: SP 
         {rows.length === 0 ? <Empty>لا توجد مسابقات</Empty> : (
           <table className="t"><thead><tr><th>المسابقة</th><th>الدرجة</th><th>الموسم</th><th>النوع</th><th>الفئة</th><th>الفرق</th><th>المباريات</th><th>الحالة</th><th></th></tr></thead>
             <tbody>{rows.map(({ c, season, cat, teams, played, total }) => (
-              <tr key={c.id}><td><strong>{c.name}</strong></td><td>{dv.find((d) => d.id === c.divisionId)?.name ?? <span className="muted">اتحادية</span>}</td><td>{season}</td><td>{COMP_TYPE[c.type]}</td><td>{cat ?? "الفريق الأول"}</td>
+              <tr key={c.id}><td><strong>{c.name}</strong></td><td>{dv.find((d) => d.id === c.divisionId)?.name ?? <span className="muted">اتحادية</span>}</td><td>{season}</td><td>{COMP_TYPE[c.type]}</td><td>{cat ?? "أكابر"}</td>
                 <td className="num">{teams}</td><td className="num">{played} / {total}</td><td><Badge v={COMP_STATUS[c.status]} /></td>
                 <td><Link className="btn btn-sm btn-light" href={`/competitions/${c.id}`}>فتح</Link></td></tr>
             ))}</tbody></table>
@@ -52,7 +52,7 @@ export default async function Competitions({ searchParams }: { searchParams: SP 
             <Field label="عدد المجموعات" hint="لأنظمة المجموعات"><input type="number" name="groupsCount" defaultValue={2} min={2} max={12} /></Field>
             <Field label="المتأهلون من كل مجموعة"><input type="number" name="qualifyPerGroup" defaultValue={2} min={1} /></Field>
             <Field label="خروج المغلوب"><select name="koLegs"><option value="1">مباراة واحدة</option><option value="2">ذهاب وإياب</option></select></Field>
-            <Field label="الفئة العمرية" hint="تُمنع مشاركة لاعب من فئة أكبر"><select name="categoryId"><option value="">الفريق الأول (مفتوحة)</option>{cats.filter((c) => c.maxAge != null).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+            <Field label="الفئة العمرية" hint="تُمنع مشاركة لاعب من فئة أكبر"><select name="categoryId"><option value="">أكابر (مفتوحة)</option>{cats.filter((c) => c.maxAge != null).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
             <Field label="أدوار الدوري/المجموعات (ذهاب/إياب)"><input type="number" name="legs" defaultValue={2} min={1} max={4} /></Field>
             <Field label="تاريخ البداية"><input type="date" name="startDate" /></Field>
             <Field label="نقاط الفوز"><input type="number" name="pointsWin" defaultValue={3} /></Field>

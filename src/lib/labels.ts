@@ -218,7 +218,7 @@ export const LICENSED_ROLES = ["COACH", "ASSISTANT_COACH", "GK_COACH", "FITNESS_
 // كأنواع الشهادات في FIFA Connect (Certification Types)
 export const COACH_LICENSE = ["CAF Pro", "CAF A", "CAF B", "CAF C", "CAF D (وطنية)", "الرخصة التدريبية الأساسية", "UEFA Pro", "UEFA A", "UEFA B", "UEFA C",
   "CAF حراس مرمى", "رخصة حراس مرمى أساسية", "كرة الشاطئ", "الكرة القاعدية (Grassroots)", "رخصة لياقة بدنية", "أخرى"];
-/** الرخص التي تؤهل لتدريب الفريق الأول */
+/** الرخص التي تؤهل لتدريب فريق الأكابر */
 export const TOP_LICENSES = ["CAF Pro", "CAF A", "UEFA Pro", "UEFA A"];
 export const COACH_LEVEL: Record<string, string> = { AMATEUR: "هاوٍ", PROFESSIONAL: "محترف" };
 export const CHARGE_CATEGORY: Record<string, string> = {

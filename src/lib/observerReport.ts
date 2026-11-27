@@ -38,7 +38,7 @@ export async function observerContext(matchId: number) {
     .sort((a, b) => (a.shirt ?? 999) - (b.shirt ?? 999) || a.name.localeCompare(b.name, "ar"));
   const observer = person("COMMISSIONER");
   return {
-    m, comp: c.name, season: season?.name ?? "", category: cat?.name ?? "الفريق الأول", round: m.round, no,
+    m, comp: c.name, season: season?.name ?? "", category: cat?.name ?? "أكابر", round: m.round, no,
     home: { id: m.homeClubId, name: clubName(m.homeClubId) }, away: { id: m.awayClubId, name: clubName(m.awayClubId) },
     stadium: st?.name ?? m.venue ?? "", observer,
     crew: { REFEREE: person("REFEREE"), AR1: person("AR1"), AR2: person("AR2"), FOURTH: person("FOURTH") } as Record<EvalRole, { id: number; name: string; grade: string } | null>,

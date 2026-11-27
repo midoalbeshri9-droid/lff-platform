@@ -27,7 +27,7 @@ async function base() {
   ]);
   await db.insert(s.rolePermissions).values(Object.entries(DEFAULT_PERMISSIONS).flatMap(([role, ps]) => ps.map((permission) => ({ role: role as s.Role, permission }))));
   await db.insert(s.ageCategories).values([
-    { name: "الفريق الأول", maxAge: null, sortOrder: 1 },
+    { name: "أكابر", maxAge: null, sortOrder: 1 },
     { name: "تحت 23 سنة (الأولمبي)", maxAge: 23, sortOrder: 2 },
     { name: "تحت 20 سنة (الأواسط)", maxAge: 20, sortOrder: 3 },
     { name: "تحت 17 سنة (الناشئين)", maxAge: 17, sortOrder: 4 },
@@ -108,7 +108,7 @@ async function demo() {
   // حساب لكل نادٍ
   await db.insert(s.users).values(clubs.map((c, i) => ({ username: `club${i + 1}`, fullName: `مدير حساب ${c.name}`, role: "CLUB_MANAGER" as const, clubId: c.id, passwordHash: pw, email: `club${i + 1}@lff-demo.ly`, phone: `09200000${String(i + 10)}`, ...V })));
 
-  // لاعبون: 18 لكل نادٍ في الفريق الأول + 4 أواسط
+  // لاعبون: 18 لكل نادٍ في الأكابر + 4 أواسط
   let seq = 0;
   const rnd = (a: number, b: number) => a + Math.floor(((seq * 9301 + 49297) % 233280) / 233280 * (b - a + 1));
   let num = 0;

@@ -521,7 +521,7 @@ async function Settings({ c, manage, federation }: { c: typeof competitions.$inf
       <Field label="الموسم"><select name="seasonId" defaultValue={c.seasonId}>{ss.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
       <Field label="النظام عند الإنشاء" hint="المراحل تُدار من تبويب «المراحل»"><select name="type" defaultValue={c.type}><Options map={COMP_TYPE} /></select></Field>
       <Field label="كسر التعادل في الترتيب"><select name="tiebreak" defaultValue={c.tiebreak}><Options map={TIEBREAK} /></select></Field>
-      <Field label="الفئة العمرية"><select name="categoryId" defaultValue={c.categoryId ?? ""}><option value="">الفريق الأول (مفتوحة)</option>{cats.filter((x) => x.maxAge != null).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+      <Field label="الفئة العمرية"><select name="categoryId" defaultValue={c.categoryId ?? ""}><option value="">أكابر (مفتوحة)</option>{cats.filter((x) => x.maxAge != null).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
       <Field label="الأدوار"><input type="number" name="legs" defaultValue={c.legs} /></Field>
       <Field label="تاريخ البداية"><input type="date" name="startDate" defaultValue={c.startDate ?? ""} /></Field>
       <Field label="نقاط الفوز"><input type="number" name="pointsWin" defaultValue={c.pointsWin} /></Field>
