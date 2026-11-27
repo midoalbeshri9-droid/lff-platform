@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { and, eq, sql, lt, notInArray, inArray, gte, desc } from "drizzle-orm";
 import { db } from "@/db";
-import { notifications, registrations, matches, assignments, staff, appeals, matchRequests, users, decisions, contracts, waOutbox, officialExpenses } from "@/db/schema";
+import { notifications, registrations, matches, assignments, staff, appeals, matchRequests, users, decisions, contracts, waOutbox, officialExpenses, dataNotes } from "@/db/schema";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { scopeOf, regIn, clubIn, compIn } from "@/lib/scope";
 import { ROLE_LABEL, ROLE_COMMITTEE } from "@/lib/labels";
@@ -109,6 +109,7 @@ async function buildNav(u: CurrentUser): Promise<NavItem[]> {
         ...(u.can("reg.lists") ? [{ label: "📋 قوائم الفرق", href: "/registration/lists" }] : []),
         ...(u.can("reg.edit") ? [{ label: "🌐 أرقام FIFA ID", href: "/registration/fifa-ids" }] : []),
         ...(u.can("reg.edit") ? [{ label: "🔀 السجلات المكررة", href: "/registration/duplicates" }] : []),
+        { label: "📋 ملاحظات البيانات", href: "/data-notes?tab=REG", badge: sc ? 0 : await count(db.select({ n }).from(dataNotes).where(and(eq(dataNotes.scope, "REG"), eq(dataNotes.status, "OPEN")))) },
         { label: "🪪 فحص الأرقام الوطنية", href: "/registration/nid-check" },
         { label: "🏷 تصنيف الأندية للتدريب", href: "/registration/club-categories" },
         ...(u.can("cards.print") ? [{ label: "🪪 طباعة البطاقات", href: "/registration/cards" }] : []),
@@ -131,6 +132,7 @@ async function buildNav(u: CurrentUser): Promise<NavItem[]> {
         ...(u.can("comp.manage") && !u.divisionId ? [{ label: "📝 نماذج تقارير الحكم والمراقب", href: "/competitions/report-templates" }] : []),
         ...(u.can("comp.reports") ? [{ label: "📄 تقارير بانتظار الاعتماد", href: "/matches?report=SUBMITTED", badge: reports }] : []),
         { label: "⛔ الإيقافات", href: "/registration/suspensions?kind=MATCHES" },
+        { label: "📋 ملاحظات البيانات", href: "/data-notes?tab=COMP", badge: sc ? 0 : await count(db.select({ n }).from(dataNotes).where(and(eq(dataNotes.scope, "COMP"), eq(dataNotes.status, "OPEN")))) },
         "sep",
         { label: "⚖ العقوبات والقرارات", href: "/competitions/sanctions", badge: await count(db.select({ n }).from(appeals).where(and(clubIn(sc, appeals.clubId), eq(appeals.status, "PENDING")))) },
         ...(u.can("comp.articles") ? [{ label: "📖 لائحة العقوبات", href: "/competitions/articles" }] : []),

@@ -46,6 +46,10 @@ const ROLE: Record<string, "COACH" | "ASSISTANT_COACH" | "GK_COACH" | "ADMIN" | 
 async function run(apply: boolean, file: string, reportFile: string) {
   const D = JSON.parse(readFileSync(file, "utf8")) as Dec[];
   const out: string[] = [], warn: string[] = [];
+  // التنبيهات تُحفظ أيضًا في «ملاحظات البيانات» عند التنفيذ لتتابعها لجنة القيد/المسابقات حتى تُصحَّح
+  type Note = { scope: "REG" | "COMP"; title: string; playerId?: number; clubId?: number; matchId?: number };
+  const notes: Note[] = [];
+  const wn = (t: string, x: Partial<Note> = {}) => { warn.push(t); notes.push({ scope: "REG", title: t, ...x }); };
   const [c] = await db.select().from(s.competitions).where(eq(s.competitions.name, COMP)).orderBy(s.competitions.id);
   if (!c) throw new Error("مسابقة الدوري الممتاز غير موجودة — شغّل إعداد الدوري أولًا");
   const [stage] = await db.select().from(s.competitionStages).where(and(eq(s.competitionStages.competitionId, c.id), eq(s.competitionStages.seq, 1)));
@@ -58,7 +62,7 @@ async function run(apply: boolean, file: string, reportFile: string) {
 
   /** اللاعب في قيود ناديه: رقم البطاقة مع اسم متقارب، وإلا الاسم (والرقم المختلف يُنبَّه إليه) */
   const findPlayer = (p: { name: string; card: string; club: string }, ctx: string) => {
-    const cl = club(p.club); if (!cl) { warn.push(`${ctx}: النادي «${p.club}» غير موجود`); return null; }
+    const cl = club(p.club); if (!cl) { wn(`${ctx}: النادي «${p.club}» غير موجود`, { scope: "COMP" }); return null; }
     const mine = regs.filter((r) => r.club === cl.id);
     const pc = card(p.card);
     const byCard = mine.find((r) => card(r.card) === pc);
@@ -66,11 +70,11 @@ async function run(apply: boolean, file: string, reportFile: string) {
     if (byCard && v(byCard) >= 0.5) return byCard;
     const byName = mine.map((r) => ({ r, v: v(r) })).sort((a, b) => b.v - a.v)[0];
     if (byName && byName.v >= 0.6) {
-      if (pc && card(byName.r.card) !== pc) warn.push(`${ctx}: «${p.name}» رقم بطاقته في القرار ${pc} وفي المنظومة ${byName.r.card ?? "بلا رقم"} — اعتُمد الاسم`);
+      if (pc && card(byName.r.card) !== pc) wn(`${ctx}: «${p.name}» (${p.club}) رقم بطاقته في القرار ${pc} وفي المنظومة ${byName.r.card ?? "بلا رقم"} — صحّح رقم البطاقة`, { playerId: byName.r.pid, clubId: cl.id });
       return byName.r;
     }
-    if (byCard) { warn.push(`${ctx}: رقم البطاقة ${pc} في المنظومة باسم «${byCard.name}» وفي القرار «${p.name}» — اعتُمد رقم البطاقة`); return byCard; }
-    warn.push(`${ctx}: «${p.name}» (${pc}) غير موجود في قيود ${p.club} — لم يُسجَّل`);
+    if (byCard) { wn(`${ctx}: رقم البطاقة ${pc} في المنظومة باسم «${byCard.name}» وفي القرار «${p.name}» (${p.club}) — راجع الاسم`, { playerId: byCard.pid, clubId: cl.id }); return byCard; }
+    wn(`${ctx}: «${p.name}» (${pc}) غير موجود في قيود ${p.club} — لم يُسجَّل إنذاره/عقوبته`, { clubId: cl.id });
     return null;
   };
   const matchOf = async (home: string, away: string) => {
@@ -95,7 +99,7 @@ async function run(apply: boolean, file: string, reportFile: string) {
     // النتائج والإنذارات
     for (const r of d.results) {
       const m = await matchOf(r.home, r.away);
-      if (!m) { warn.push(`قرار ${d.number}: مباراة ${r.home} × ${r.away} غير موجودة في الجدول`); continue; }
+      if (!m) { wn(`قرار ${d.number}: مباراة ${r.home} × ${r.away} غير موجودة في الجدول`, { scope: "COMP" }); continue; }
       ids.push(m.id);
       const cards = d.players.filter((p) => [r.home, r.away].some((x) => nc(x) === nc(p.club)));
       const scards = d.staff.filter((p) => [r.home, r.away].some((x) => nc(x) === nc(p.club)));
@@ -113,7 +117,7 @@ async function run(apply: boolean, file: string, reportFile: string) {
     // الخسارة الاعتبارية
     for (const f of d.forfeits) {
       const m = await matchOf(f.home, f.away);
-      if (!m) { warn.push(`قرار ${d.number}: مباراة ${f.home} × ${f.away} غير موجودة`); continue; }
+      if (!m) { wn(`قرار ${d.number}: مباراة ${f.home} × ${f.away} غير موجودة`, { scope: "COMP" }); continue; }
       ids.push(m.id);
       out.push(`  - ${f.home} × ${f.away}: خسارة اعتبارية لـ${f.loser} (0-2) + غرامة ${f.fine} د.ل + خصم ${f.points} نقاط`);
       if (!apply || m.reportStatus === "APPROVED") continue;
@@ -158,6 +162,15 @@ async function run(apply: boolean, file: string, reportFile: string) {
     }
   }
   if (warn.length) out.push("", `■ تنبيهات (${warn.length}):`, ...[...new Set(warn)].map((x) => "  - " + x));
+  if (apply && notes.length) {
+    const open = new Set((await db.select({ t: s.dataNotes.title }).from(s.dataNotes).where(eq(s.dataNotes.status, "OPEN"))).map((x) => x.t));
+    const seen = new Set<string>();
+    for (const n of notes) {
+      if (open.has(n.title) || seen.has(n.title)) continue;
+      seen.add(n.title);
+      await db.insert(s.dataNotes).values({ ...n, link: n.playerId ? `/registration/players/${n.playerId}` : null, source: `قرار لجنة المسابقات (${D.map((d) => d.number).join("، ")})`, createdBy: BY });
+    }
+  }
   if (apply) await db.insert(s.auditLogs).values({ userName: BY, action: `إدخال قرارات لجنة المسابقات (${D.map((d) => d.number).join("، ")})`, entity: "Competition", entityId: String(c.id), details: JSON.stringify({ decisions: D.map((d) => d.number) }) });
   out.unshift(apply ? "✓ نُفِّذ إدخال القرارات" : "فحص — لم يتغير شيء");
   writeFileSync(reportFile, out.join("\r\n"), "utf8");

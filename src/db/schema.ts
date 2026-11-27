@@ -1252,3 +1252,22 @@ export const selfApplications = pgTable("self_applications", {
   ip: text("ip"),
   createdAt: ts("created_at").notNull().defaultNow(),
 }, (t) => [index("self_app_status_idx").on(t.status, t.kind)]);
+
+// ملاحظات البيانات: ما يحتاج تصحيحًا من لجنة القيد أو المسابقات (من إدخال القرارات أو يضيفها الموظفون) حتى تُعالج وتُغلق
+export const dataNotes = pgTable("data_notes", {
+  id: serial("id").primaryKey(),
+  scope: text("scope").notNull(), // REG | COMP
+  title: text("title").notNull(),
+  body: text("body"),
+  link: text("link"),
+  playerId: integer("player_id"),
+  clubId: integer("club_id"),
+  matchId: integer("match_id"),
+  source: text("source"), // مثال: قرار لجنة المسابقات (11)
+  status: text("status").notNull().default("OPEN"), // OPEN | RESOLVED
+  createdBy: text("created_by").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  resolvedBy: text("resolved_by"),
+  resolvedAt: ts("resolved_at"),
+  resolveNote: text("resolve_note"),
+}, (t) => [index("data_notes_idx").on(t.scope, t.status)]);
