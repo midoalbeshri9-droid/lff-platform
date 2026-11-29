@@ -13,7 +13,7 @@ type Data = { aliases: Record<string, string>; maybeSame: [string, string][]; we
 const BY = "إدخال تكليفات الحكام";
 const ROLES = ["REFEREE", "AR1", "AR2", "FOURTH"] as const;
 const ROLE_AR: Record<string, string> = { REFEREE: "حكم", AR1: "مساعد أول", AR2: "مساعد ثانٍ", FOURTH: "حكم رابع" };
-const nc = (x: string) => x.replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/\s+/g, "").toLowerCase();
+const nc = (x: string) => x.replace(/^\s*(نادي|فريق|ملعب)\s+/, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/\s+/g, "").toLowerCase();
 /** توحيد الاسم للمطابقة: عبد X → عبدX، أبو/بو X → ابوX، الهمزات والتاء المربوطة */
 const key = (x: string) => x.trim().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/عبد\s+/g, "عبد").replace(/(^|\s)(ابو|بو)\s*/g, "$1ابو").replace(/\s+/g, " ");
 
@@ -27,6 +27,8 @@ async function run(apply: boolean, file: string, reportFile: string) {
   const clubs = await db.select({ id: s.clubs.id, name: s.clubs.name }).from(s.clubs);
   const club = (n: string) => clubs.find((c) => nc(c.name) === nc(n));
   const ms = await db.select().from(s.matches).where(eq(s.matches.competitionId, comp.id));
+  const stadiums = await db.select().from(s.stadiums);
+  let nMatches = 0;
   const existing = await db.select().from(s.officials).where(notInArray(s.officials.type, ["COMMISSIONER", "REF_OBSERVER"]));
   const byKey = new Map(existing.map((o) => [key(o.fullName), o]));
 
@@ -63,8 +65,20 @@ async function run(apply: boolean, file: string, reportFile: string) {
       if (!h || !a) { warn.push(`الأسبوع ${w.round}: النادي «${!h ? home : away}» غير موجود في المنظومة — ${home} × ${away}`); continue; }
       // الأفضلية: نفس الأسبوع (بأي ترتيب) ← نفس الأرض والضيف ← الترتيب المعكوس
       const pair = ms.filter((x) => (x.homeClubId === h.id && x.awayClubId === a.id) || (x.homeClubId === a.id && x.awayClubId === h.id));
-      const m = pair.find((x) => x.round === w.round) ?? pair.find((x) => x.homeClubId === h.id) ?? pair[0];
-      if (!m) { warn.push(`الأسبوع ${w.round}: مباراة ${home} × ${away} غير موجودة في جدول الدوري — لم تُسجَّل تكليفاتها`); continue; }
+      let m = pair.find((x) => x.round === w.round) ?? pair.find((x) => x.homeClubId === h.id) ?? pair[0];
+      if (!m) {
+        // أسبوع لم يُدخل جدوله بعد: تُضاف المباراة من الكشف (التاريخ والوقت والملعب) ثم تُسجَّل تكليفاتها
+        const ref = ms.find((x) => x.groupName === w.group);
+        if (!ref) { warn.push(`الأسبوع ${w.round}: لا توجد مباريات للمجموعة ${w.group} في المنظومة — ${home} × ${away} لم تُضف`); continue; }
+        const v = stadiums.find((x) => nc(x.name) === nc(venue));
+        out.push(`  + مباراة جديدة تُضاف لجدول الدوري: ${home} × ${away} — ${date} ${time} — ${v?.name ?? venue}`);
+        nMatches++;
+        if (apply) {
+          [m] = await db.insert(s.matches).values({ competitionId: comp.id, stageId: ref.stageId, round: w.round, groupName: w.group, homeClubId: h.id, awayClubId: a.id,
+            kickoff: new Date(`${date}T${time}:00+02:00`), venue: v?.name ?? venue, city: v?.city ?? null, stadiumId: v?.id ?? null }).returning();
+          ms.push(m);
+        } else m = { id: -1, round: w.round } as typeof ms[number];
+      }
       if (m.round !== w.round) warn.push(`${home} × ${away}: في الكشف الأسبوع ${w.round} وفي جدول المنظومة الأسبوع ${m.round}`);
       const line: string[] = [];
       for (const [i, role] of ROLES.entries()) {
@@ -82,7 +96,7 @@ async function run(apply: boolean, file: string, reportFile: string) {
       out.push(`  ${date} ${time} ${home} × ${away} (${venue})${line.length ? " — " + line.join("، ") : " — مسجّلة مسبقًا"}`);
     }
   }
-  out.unshift(`${apply ? "تم التنفيذ" : "فحص فقط — لم يتغير شيء"} — تعيينات جديدة: ${nNew}، موجودة مسبقًا: ${nSame}، تنبيهات: ${warn.length}`);
+  out.unshift(`${apply ? "تم التنفيذ" : "فحص فقط — لم يتغير شيء"} — مباريات تُضاف للجدول: ${nMatches}، تعيينات جديدة: ${nNew}، موجودة مسبقًا: ${nSame}، تنبيهات: ${warn.length}`);
   const maybe = D.maybeSame.map(([x, y]) => `«${x}» و«${y}»`);
   out.push("\n■ أسماء متقاربة أُدخلت كحكمين منفصلين (للتأكد من لجنة الحكام): " + maybe.join("، "));
   if (warn.length) out.push("\n■ تنبيهات:", ...warn.map((x) => "  ! " + x));
@@ -91,7 +105,7 @@ async function run(apply: boolean, file: string, reportFile: string) {
       const [ex] = await db.select().from(s.dataNotes).where(and(eq(s.dataNotes.title, t), eq(s.dataNotes.status, "OPEN")));
       if (!ex) await db.insert(s.dataNotes).values({ scope: "REF", title: t, source: "كشوف تكليفات الحكام (الأسابيع 1–5)", createdBy: BY });
     }
-    await db.insert(s.auditLogs).values({ userName: BY, action: "إدخال تكليفات الحكام (الأسابيع 1–5)", entity: "Assignment", details: JSON.stringify({ created: created.length, assignments: nNew }) });
+    await db.insert(s.auditLogs).values({ userName: BY, action: "إدخال تكليفات الحكام (الأسابيع 1–5)", entity: "Assignment", details: JSON.stringify({ created: created.length, assignments: nNew, matches: nMatches }) });
   }
   writeFileSync(reportFile, out.join("\n"), "utf8");
   console.log(out[0]);
