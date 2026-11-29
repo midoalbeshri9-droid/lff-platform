@@ -2,25 +2,25 @@ import "server-only";
 import { and, eq, inArray, isNull, isNotNull, lt, gt, or, sql, notInArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { players, registrations, clubs, staff, matches, assignments, competitions } from "@/db/schema";
+import { players, registrations, clubs, staff, matches, assignments, competitions, officials } from "@/db/schema";
 import { getCurrentSeason } from "./registration";
 import { nidMismatch } from "./regchecks";
 import type { Scope } from "./scope";
 
 export type Issue = { title: string; detail?: string | null; link: string; club?: string | null };
-export type Check = { key: string; scope: "REG" | "COMP"; title: string; hint: string; level: "high" | "mid" | "low"; items: Issue[] };
+export type Check = { key: string; scope: "REG" | "COMP" | "REF"; title: string; hint: string; level: "high" | "mid" | "low"; items: Issue[] };
 
 const CARD = /^\d{6}M\d{2}$/;
 
 /** فحوصات حيّة لجودة البيانات — تُحسب عند فتح اللوحة ولا تُخزّن (تختفي الملاحظة تلقائيًا بمجرد التصحيح) */
-export async function runChecks(scope: "REG" | "COMP" | "ALL", sc?: Scope | null): Promise<Check[]> {
+export async function runChecks(scope: "REG" | "COMP" | "REF" | "ALL", sc?: Scope | null): Promise<Check[]> {
   const clubFilter = sc ? (sc.clubIds.length ? sc.clubIds : [-1]) : undefined;
   const compFilter = sc ? (sc.compIds.length ? sc.compIds : [-1]) : undefined;
   const out: Check[] = [];
   const season = await getCurrentSeason();
   if (!season) return out;
 
-  if (scope !== "COMP") {
+  if (scope === "REG" || scope === "ALL") {
     const rows = await db.select({ p: players, club: clubs.name, clubId: clubs.id }).from(registrations)
       .innerJoin(players, eq(players.id, registrations.playerId)).innerJoin(clubs, eq(clubs.id, registrations.clubId))
       .where(and(eq(registrations.seasonId, season.id), eq(registrations.status, "APPROVED"), clubFilter ? inArray(registrations.clubId, clubFilter) : undefined));
@@ -48,7 +48,7 @@ export async function runChecks(scope: "REG" | "COMP" | "ALL", sc?: Scope | null
       items: st.map((x) => ({ title: x.s.fullName, club: x.club, link: `/registration/staff/${x.s.id}` })) });
   }
 
-  if (scope !== "REG") {
+  if (scope === "COMP" || scope === "ALL") {
     const h = alias(clubs, "h"), a = alias(clubs, "a");
     const base = db.select({ m: matches, home: h.name, away: a.name, comp: competitions.name }).from(matches)
       .innerJoin(h, eq(h.id, matches.homeClubId)).innerJoin(a, eq(a.id, matches.awayClubId)).innerJoin(competitions, eq(competitions.id, matches.competitionId));
@@ -62,6 +62,18 @@ export async function runChecks(scope: "REG" | "COMP" | "ALL", sc?: Scope | null
     out.push({ key: "no-referee", scope: "COMP", level: "mid", title: "مباريات الأسبوع القادم بلا حكم ساحة", hint: "خلال 7 أيام ولم يُعيَّن لها حكم — تنبيه للجنة الحكام.", items: soon.map((x) => mi(x)) });
     const noTime = await base.where(and(eq(competitions.seasonId, season.id), compFilter ? inArray(matches.competitionId, compFilter) : undefined, isNull(matches.kickoff), eq(matches.status, "SCHEDULED"), isNotNull(matches.round))).limit(200);
     out.push({ key: "no-kickoff", scope: "COMP", level: "low", title: "مباريات بلا موعد محدد", hint: "لم يُحدد لها تاريخ ووقت بعد.", items: noTime.map((x) => mi(x)) });
+  }
+  if (scope === "REF" || scope === "ALL") {
+    const os = await db.select().from(officials).where(and(eq(officials.status, "ACTIVE"), notInArray(officials.type, ["COMMISSIONER", "REF_OBSERVER"]),
+      sc ? (sc.officialIds.length ? inArray(officials.id, sc.officialIds) : sql`false`) : undefined));
+    const oi = (o: typeof officials.$inferSelect, detail?: string): Issue => ({ title: o.fullName, detail, link: `/referees/${o.id}` });
+    out.push({ key: "ref-grade", scope: "REF", level: "high", title: "حكام بلا درجة تحكيمية", hint: "أُضيفوا من كشوف التكليفات بدرجة «غير محددة» — حدّد الدرجة من ملف الحكم.",
+      items: os.filter((o) => o.grade === "UNSET").map((o) => oi(o)) });
+    out.push({ key: "ref-data", scope: "REF", level: "mid", title: "حكام ببيانات ناقصة", hint: "أكمل من ملف الحكم: الهاتف، المدينة، تاريخ الميلاد، رقم الرخصة.",
+      items: os.map((o) => ({ o, miss: [!o.phone && "الهاتف", !o.city && "المدينة", !o.dateOfBirth && "تاريخ الميلاد", !o.licenseNo && "الرخصة"].filter(Boolean) }))
+        .filter((x) => x.miss.length).map((x) => oi(x.o, "ينقص: " + x.miss.join("، "))) });
+    out.push({ key: "ref-fifa", scope: "REF", level: "low", title: "حكام بلا معرّف FIFA Connect", hint: "المعرّف الدولي يربط الحكم بسجله في FIFA Connect.",
+      items: os.filter((o) => !o.fifaId?.trim()).map((o) => oi(o)) });
   }
   return out;
 }

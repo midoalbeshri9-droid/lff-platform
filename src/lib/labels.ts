@@ -127,6 +127,7 @@ export const OFFICIAL_GRADE: Record<string, string> = {
   SECOND: "درجة ثانية",
   THIRD: "درجة ثالثة",
   TRAINEE: "متدرب",
+  UNSET: "غير محددة",
 };
 export const FITNESS: Record<string, [string, string]> = {
   NOT_TESTED: ["لم يُختبر", "b-gray"],

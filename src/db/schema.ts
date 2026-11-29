@@ -465,7 +465,7 @@ export const matchEvents = pgTable("match_events", {
 
 // ======================= الحكام والمراقبون =======================
 export const officialTypeEnum = pgEnum("official_type", ["REFEREE", "ASSISTANT", "VAR", "REF_OBSERVER", "COMMISSIONER"]);
-export const officialGradeEnum = pgEnum("official_grade", ["INTERNATIONAL", "FIRST", "SECOND", "THIRD", "TRAINEE", "ELITE", "NSL"]); // كدرجات FIFA Connect: FIFA / Elite / NSL / 1st / 2nd / 3rd
+export const officialGradeEnum = pgEnum("official_grade", ["INTERNATIONAL", "FIRST", "SECOND", "THIRD", "TRAINEE", "ELITE", "NSL", "UNSET"]); // كدرجات FIFA Connect: FIFA / Elite / NSL / 1st / 2nd / 3rd
 export const fitnessEnum = pgEnum("fitness", ["NOT_TESTED", "PASSED", "FAILED"]);
 export const officialStatusEnum = pgEnum("official_status", ["ACTIVE", "SUSPENDED", "INJURED", "RETIRED"]);
 
@@ -1256,7 +1256,7 @@ export const selfApplications = pgTable("self_applications", {
 // ملاحظات البيانات: ما يحتاج تصحيحًا من لجنة القيد أو المسابقات (من إدخال القرارات أو يضيفها الموظفون) حتى تُعالج وتُغلق
 export const dataNotes = pgTable("data_notes", {
   id: serial("id").primaryKey(),
-  scope: text("scope").notNull(), // REG | COMP
+  scope: text("scope").notNull(), // REG | COMP | REF
   title: text("title").notNull(),
   body: text("body"),
   link: text("link"),

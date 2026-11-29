@@ -17,22 +17,22 @@ const LEVEL = { high: ["عاجل", "b-red"], mid: ["مهم", "b-amber"], low: ["
 export default async function DataNotes({ searchParams }: { searchParams: SP }) {
   const u = await requireUser();
   const sp = await searchParams;
-  const tabs = [...(u.can("reg.view") ? (["REG"] as const) : []), ...(u.can("comp.view") ? (["COMP"] as const) : [])];
+  const tabs = [...(u.can("reg.view") ? (["REG"] as const) : []), ...(u.can("comp.view") ? (["COMP"] as const) : []), ...(u.can("ref.view") ? (["REF"] as const) : [])];
   if (!tabs.length) return <Empty>غير مصرح</Empty>;
-  const tab = (tabs as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as "REG" | "COMP") : tabs[0];
+  const tab = (tabs as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as "REG" | "COMP" | "REF") : tabs[0];
   const sc = await scopeOf(u);
   const checks = (await runChecks(tab, sc)).filter((c) => c.items.length);
   const closed = !!sp.closed;
   const notes = await db.select().from(dataNotes).where(and(eq(dataNotes.scope, tab), eq(dataNotes.status, closed ? "RESOLVED" : "OPEN"))).orderBy(desc(dataNotes.id)).limit(300)
     .then((r) => (sc ? r.filter((n) => n.clubId && sc.clubIds.includes(n.clubId)) : r)); // مدير الدرجة يرى ملاحظات أندية درجته فقط
-  const canClose = tab === "REG" ? u.can("reg.edit") : u.can("comp.manage");
+  const canClose = tab === "REG" ? u.can("reg.edit") : tab === "REF" ? u.can("ref.manage") : u.can("comp.manage");
   const total = checks.reduce((a, c) => a + c.items.length, 0) + (closed ? 0 : notes.length);
   return (
     <>
       <PageHead title="📋 ملاحظات البيانات" sub="ما يحتاج تصحيحًا أو متابعة — الفحوصات تتحدث تلقائيًا وتختفي الملاحظة بمجرد تصحيح البيانات" />
       <Flash sp={sp} />
       <div className="tabs">
-        {tabs.map((t) => <Link key={t} className={`tab ${tab === t ? "active" : ""}`} href={`?tab=${t}`}>{t === "REG" ? "لجنة القيد" : "لجنة المسابقات"}</Link>)}
+        {tabs.map((t) => <Link key={t} className={`tab ${tab === t ? "active" : ""}`} href={`?tab=${t}`}>{t === "REG" ? "لجنة القيد" : t === "REF" ? "لجنة الحكام" : "لجنة المسابقات"}</Link>)}
       </div>
       {total === 0 && <div className="alert ok">✓ لا توجد ملاحظات مفتوحة</div>}
 
