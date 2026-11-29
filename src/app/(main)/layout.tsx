@@ -149,6 +149,7 @@ async function buildNav(u: CurrentUser): Promise<NavItem[]> {
       badge: drafts,
       children: [
         { label: "🟨 الحكام", href: "/referees" },
+        { label: "📊 إحصاءات الحكام", href: "/referees/stats" },
         { label: "📋 تعيين الطواقم", href: "/referees/assignments", badge: drafts },
         ...(u.can("ref.evals") ? [{ label: "★ تقييمات الحكام", href: "/referees/evaluations" }] : []),
         { label: "💼 مصاريف الحكام", href: "/referees/expenses", badge: await count(db.select({ n }).from(officialExpenses).where(eq(officialExpenses.status, "SUBMITTED"))) },
