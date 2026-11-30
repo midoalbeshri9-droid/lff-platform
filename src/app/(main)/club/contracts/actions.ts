@@ -6,7 +6,7 @@ import { requireClubUser } from "@/lib/auth";
 import { attempt, str, int, num, UserError } from "@/lib/util";
 import { audit, notifyStaff } from "@/lib/audit";
 import { saveUpload, ALLOWED_DOC } from "@/lib/storage";
-import { draftDoc, missingForSubmit } from "@/lib/contracts";
+import { draftDoc, missingForSubmit, loanTerms } from "@/lib/contracts";
 
 const editable = (s: string) => s === "DRAFT" || s === "RETURNED";
 
@@ -31,11 +31,15 @@ export async function createContract(f: FormData) {
     // ممثل النادي وعنوانه من آخر عقد كتبه النادي
     const [last] = await db.select({ doc: contracts.doc }).from(contracts).where(and(eq(contracts.clubId, u.clubId), isNotNull(contracts.doc))).orderBy(desc(contracts.id)).limit(1);
     if (last?.doc) doc.club = { ...last.doc.club };
-    const start = new Date().toISOString().slice(0, 10);
-    const end = new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10);
-    const [n] = await db.insert(contracts).values({ registrationId: regId, playerId: r.playerId, clubId: u.clubId, startDate: start, endDate: end, status: "DRAFT", doc }).returning();
+    // الإعارة: عقد إعارة مع ناديكم لمدة الإعارة، ويبقى عقد اللاعب مع ناديه الأصلي ساريًا
+    const loan = r.type === "LOAN" || r.regBasis === "LOAN";
+    const lt = loan ? await loanTerms(r) : null;
+    if (lt) { doc.loan = { parentClub: lt.parentClub }; doc.termType = "DATE"; doc.duration = "مدة الإعارة"; }
+    const start = lt?.start ?? new Date().toISOString().slice(0, 10);
+    const end = lt?.end ?? new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10);
+    const [n] = await db.insert(contracts).values({ registrationId: regId, kind: loan ? "LOAN" : "PRO", playerId: r.playerId, clubId: u.clubId, startDate: start, endDate: end, status: "DRAFT", doc }).returning();
     id = n.id;
-    await audit(u, "إنشاء مسودة عقد محترف", "Contract", n.id);
+    await audit(u, loan ? "إنشاء مسودة عقد إعارة" : "إنشاء مسودة عقد محترف", "Contract", n.id);
     return "أُنشئت مسودة العقد — أكمل بياناته";
   });
 }
@@ -49,7 +53,13 @@ export async function saveContractDoc(f: FormData) {
   await attempt(`/club/contracts/${id}`, async () => {
     const c = await own(id, u.clubId);
     if (!editable(c.status)) throw new UserError("لا يمكن تعديل العقد بعد إرساله للاعتماد");
-    const startDate = t(f, "startDate"), endDate = t(f, "endDate");
+    let startDate = t(f, "startDate"), endDate = t(f, "endDate");
+    if (c.kind === "LOAN") {
+      // عقد الإعارة: المدة من بيانات الإعارة في الطلب (لا تُعدَّل هنا)
+      const [r] = await db.select().from(registrations).where(eq(registrations.id, c.registrationId));
+      if (!r.loanStartDate || !r.loanEndDate) throw new UserError("أدخل تاريخي بداية ونهاية الإعارة في بيانات تسجيل المحترف بالطلب أولًا");
+      startDate = r.loanStartDate; endDate = r.loanEndDate;
+    }
     if (!startDate || !endDate) throw new UserError("أدخل تاريخ بداية ونهاية العقد");
     if (endDate <= startDate) throw new UserError("نهاية العقد يجب أن تكون بعد بدايته");
     const hasAgent = f.get("hasAgent") === "on";
@@ -66,6 +76,7 @@ export async function saveContractDoc(f: FormData) {
         passportIssue: t(f, "aPassportIssue"), passportExpiry: t(f, "aPassportExpiry"), licenseNo: t(f, "aLicense"), licenseIssuer: t(f, "aLicenseIssuer"), licenseExpiry: t(f, "aLicenseExpiry"),
       } : null,
       duration: t(f, "duration"), termType: f.get("termType") === "DATE" ? "DATE" : "SEASON", endSeason: t(f, "endSeason"),
+      loan: c.doc?.loan ?? null, // النادي الأصلي يأتي من بيانات الإعارة في الطلب
     };
     await db.update(contracts).set({
       startDate, endDate, currency: ["LYD", "USD", "EUR"].includes(t(f, "currency")) ? t(f, "currency") : "LYD",

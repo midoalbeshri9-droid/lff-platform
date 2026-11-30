@@ -10,10 +10,10 @@ import { requireClubUser } from "@/lib/auth";
 import { audit, notifyRoles, notifyClub, notifyStaff } from "@/lib/audit";
 import {
   getCurrentSeason, openWindow, categoryFor, findDuplicates, activeRegistration, lastApproved, logEvent, missingDocs, getSetting,
-  assertForeignQuota, assertPlayerCap, assertNotSuspended, contractRequired, photoDuplicates,
+  assertForeignQuota, assertPlayerCap, assertNotSuspended, contractRequired, isLoanReg, photoDuplicates,
 } from "@/lib/registration";
 import { clubBlockReason } from "@/lib/finance";
-import { missingForSubmit, runningContract } from "@/lib/contracts";
+import { missingForSubmit, runningContract, syncContractKind } from "@/lib/contracts";
 import { saveLineup } from "@/lib/lineup";
 import { saveUpload, deleteObject, ALLOWED_IMG } from "@/lib/storage";
 import { attempt, str, req, int, bool, UserError, back, reqEmail, reqPhone, num, today } from "@/lib/util";
@@ -95,6 +95,7 @@ export async function saveRegBasis(f: FormData) {
     if (b.fromClubId === u.clubId) throw new UserError("النادي السابق لا يكون ناديكم");
     await db.update(registrations).set({ ...b, updatedAt: new Date() }).where(eq(registrations.id, id));
     await logEvent(db, id, u.fullName, "تحديث بيانات التسجيل", b.regBasis ? REG_BASIS[b.regBasis] : null);
+    await syncContractKind(id); // مسودة العقد تتبع الأساس: عقد إعارة أو عقد محترف
     const miss = basisMissing({ ...r, ...b } as Parameters<typeof basisMissing>[0]);
     return miss.length ? `تم الحفظ — ناقص: ${miss.join("، ")}` : "تم حفظ بيانات التسجيل — ارفع مستنداتها في قسم «المستندات»";
   });
@@ -288,9 +289,10 @@ export async function submitRequest(f: FormData) {
       if (bm.length) throw new UserError("بيانات تسجيل المحترف ناقصة: " + bm.join("، "));
     }
     let contractId = 0;
-    if (contractRequired(p.professionalLevel, r.type, r.regBasis)) {
+    if (contractRequired(p.professionalLevel)) {
       const [c0] = await db.select().from(contracts).where(eq(contracts.registrationId, id));
       const c = c0 && c0.status !== "TERMINATED" ? c0 : await runningContract(r.playerId, u.clubId); // التجديد يغطيه عقد ساري متعدد المواسم
+      if (c0 && c0.status !== "TERMINATED" && (c0.kind === "LOAN") !== isLoanReg(r)) throw new UserError(isLoanReg(r) ? "الطلب إعارة — العقد المكتوب عقد محترف؛ احفظ بيانات التسجيل مجددًا لتحويله إلى عقد إعارة" : "العقد المكتوب عقد إعارة والطلب ليس إعارة — احفظ بيانات التسجيل مجددًا");
       if (!c) throw new UserError("عقد اللاعب مطلوب للمحترف — اكتبه من قسم «العقد» في الطلب");
       if (c.status !== "ACTIVE") {
         const miss = missingForSubmit(c);

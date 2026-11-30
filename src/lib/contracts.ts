@@ -40,6 +40,23 @@ export async function draftDoc(clubId: number, playerId: number): Promise<Contra
   };
 }
 
+/** بيانات عقد الإعارة من طلب القيد: النادي الأصلي ومدة الإعارة */
+export async function loanTerms(r: { fromClubId: number | null; prevClubName: string | null; loanStartDate: string | null; loanEndDate: string | null }) {
+  const [fc] = r.fromClubId ? await db.select({ name: clubs.name }).from(clubs).where(eq(clubs.id, r.fromClubId)) : [];
+  return { parentClub: fc?.name ?? r.prevClubName ?? "", start: r.loanStartDate, end: r.loanEndDate };
+}
+
+/** مزامنة مسودة العقد مع نوع الطلب: إعارة ← عقد إعارة بمدة الإعارة، وإلا عقد محترف */
+export async function syncContractKind(regId: number) {
+  const [r] = await db.select().from(registrations).where(eq(registrations.id, regId));
+  const [c] = await db.select().from(contracts).where(eq(contracts.registrationId, regId));
+  if (!r || !c || !["DRAFT", "RETURNED"].includes(c.status)) return;
+  const loan = r.type === "LOAN" || r.regBasis === "LOAN";
+  const t = loan ? await loanTerms(r) : null;
+  const doc = c.doc ? { ...c.doc, loan: t ? { parentClub: t.parentClub } : null, ...(t ? { termType: "DATE" as const } : {}) } : c.doc;
+  await db.update(contracts).set({ kind: loan ? "LOAN" : "PRO", doc, ...(t?.start ? { startDate: t.start } : {}), ...(t?.end ? { endDate: t.end } : {}), updatedAt: new Date() }).where(eq(contracts.id, c.id));
+}
+
 /** ما يلزم قبل الإرسال للاعتماد */
 export function missingForSubmit(c: typeof contracts.$inferSelect): string[] {
   const d = c.doc, m: string[] = [];
@@ -51,6 +68,7 @@ export function missingForSubmit(c: typeof contracts.$inferSelect): string[] {
   if (!d.player.idNumber || !d.player.idType) m.push("رقم ونوع وثيقة إثبات اللاعب");
   if (!d.duration) m.push("مدة العقد");
   if (d.termType === "SEASON" && !d.endSeason) m.push("الموسم الذي ينتهي به العقد");
+  if (c.kind === "LOAN" && !d.loan?.parentClub) m.push("النادي الأصلي (من بيانات الإعارة في الطلب)");
   if (!(Number(c.totalValue) > 0)) m.push("القيمة الإجمالية للعقد");
   if (!(Number(c.monthlySalary) > 0)) m.push("الراتب الشهري");
   if (d.agent && (!d.agent.name || !d.agent.licenseNo)) m.push("اسم الوكيل ورقم بطاقته");
@@ -71,7 +89,7 @@ export async function approveInTx(tx: Tx, contractId: number, by: string) {
     const [p] = await tx.select({ name: players.fullName }).from(players).where(eq(players.id, c.playerId));
     feeChargeId = await addCharge(tx, {
       clubId: c.clubId, category: "CONTRACT_FEE", amount: (Math.round(Number(c.totalValue) * FEE_RATE * 100) / 100).toFixed(2),
-      description: `رسوم اعتماد عقد محترف رقم ${number} — ${p.name} (3% من ${Number(c.totalValue).toLocaleString("en")} د.ل)`,
+      description: `رسوم اعتماد ${c.kind === "LOAN" ? "عقد إعارة" : "عقد محترف"} رقم ${number} — ${p.name} (3% من ${Number(c.totalValue).toLocaleString("en")} د.ل)`,
       refType: "contract", refId: c.id, createdBy: by,
     });
   }

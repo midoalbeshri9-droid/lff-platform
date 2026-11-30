@@ -39,13 +39,14 @@ export default async function RegContract({ params, searchParams }: { params: Pr
 
   return (
     <>
-      <PageHead title={`عقد ${name} — ${club}`} sub={<><Badge v={CONTRACT_STATUS[c.status]} /> {c.number && <span className="kbd">رقم {c.number}</span>}</>}
+      <PageHead title={`${c.kind === "LOAN" ? "عقد إعارة" : "عقد"} ${name} — ${club}`} sub={<><Badge v={CONTRACT_STATUS[c.status]} /> {c.number && <span className="kbd">رقم {c.number}</span>}</>}
         crumbs={[["عقود المحترفين", "/registration/contracts"], [name]]}
         actions={<>
           <Link className="btn btn-light" href={`/registration/requests/${c.registrationId}`}>طلب القيد {row.regNo ?? ""}</Link>
           <Link className="btn btn-light" href={`/print/contract/${c.id}`} target="_blank">🖨 طباعة</Link>
         </>} />
       <Flash sp={sp} />
+      {c.kind === "LOAN" && <div className="alert info">عقد إعارة مع {club} — النادي الأصلي: <strong>{c.doc?.loan?.parentClub || "—"}</strong>. عقد اللاعب مع ناديه الأصلي يبقى ساريًا.</div>}
       {warn.length > 0 && <div className="alert warn">⚠ للتدقيق:<ul>{warn.map((w) => <li key={w}>{w}</li>)}</ul></div>}
       <EContractSummary c={c} words={words} playerName={name} clubName={club} />
       <div className="card">

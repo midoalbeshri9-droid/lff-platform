@@ -147,6 +147,9 @@ export async function approveRegistration(tx: Tx, regId: number, by: string, not
         .set({ status: r.type === "LOAN_RETURN" ? "EXPIRED" : "TRANSFERRED", updatedAt: new Date() })
         .where(eq(registrations.id, existing.id));
       await logEvent(tx, existing.id, by, r.type === "LOAN_RETURN" ? "انتهت الإعارة بعودة اللاعب" : "أُغلق القيد بسبب انتقال/إعارة", `إلى القيد رقم ${regId}`);
+      if (r.type === "LOAN_RETURN") // عقد الإعارة ينتهي بعودة اللاعب — عقده الأصلي مع ناديه ما زال ساريًا
+        await tx.update(contracts).set({ status: "EXPIRED", terminatedAt: new Date(), terminationReason: `انتهاء الإعارة بالعودة (قيد رقم ${regId})`, updatedAt: new Date() })
+          .where(and(eq(contracts.registrationId, existing.id), eq(contracts.status, "ACTIVE"), eq(contracts.kind, "LOAN")));
       if (r.type === "TRANSFER")
         await tx.update(contracts).set({ status: "TERMINATED", terminatedAt: new Date(), terminationReason: `انتقال اللاعب (قيد رقم ${regId})`, updatedAt: new Date() })
           .where(and(eq(contracts.registrationId, existing.id), eq(contracts.status, "ACTIVE")));
@@ -202,12 +205,14 @@ export function needsContract(level: string) {
   return level !== "AMATEUR";
 }
 /**
- * العقد الإلكتروني إلزامي في الطلب لغير الهاوي — عدا الإعارة: فيها «عقد الإعارة» مع النادي المعار إليه (يُرفع مستندًا)
+ * العقد الإلكتروني إلزامي في طلب المحترف (الهاوي لا عقد له). في الإعارة يكون «عقد إعارة» إلكترونيًا مع النادي المعار إليه
  * ويبقى عقد اللاعب مع ناديه الأصلي ساريًا
  */
-export function contractRequired(level: string, type: string, basis?: string | null) {
-  return needsContract(level) && type !== "LOAN" && basis !== "LOAN";
+export function contractRequired(level: string) {
+  return needsContract(level);
 }
+/** هل الطلب إعارة (فعقده عقد إعارة) */
+export const isLoanReg = (r: { type: string; regBasis?: string | null }) => r.type === "LOAN" || r.regBasis === "LOAN";
 
 /** لاعبون بنفس الصورة (بصمة الملف) — لاكتشاف تسجيل نفس الشخص باسم آخر */
 export async function photoDuplicates(hash: string | null, exceptPlayerId?: number) {

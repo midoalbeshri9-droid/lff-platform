@@ -29,14 +29,16 @@ export default async function ClubContract({ params, searchParams }: { params: P
   const editable = (c.status === "DRAFT" || c.status === "RETURNED") && u.can("club.edit");
   const miss = missingForSubmit(c);
   const allSeasons = await db.select({ name: seasons.name }).from(seasons).orderBy(seasons.startDate);
+  const loan = c.kind === "LOAN";
   const W = ({ k }: { k: string }) => (words[k] ? <small className="muted">بالحروف: {words[k]}</small> : null);
 
   return (
     <>
-      <PageHead title={`عقد لاعب محترف — ${name}`} sub={<><Badge v={CONTRACT_STATUS[c.status]} /> {c.number && <span className="kbd">رقم {c.number}</span>}</>}
+      <PageHead title={`${loan ? "عقد إعارة لاعب" : "عقد لاعب محترف"} — ${name}`} sub={<><Badge v={CONTRACT_STATUS[c.status]} /> {c.number && <span className="kbd">رقم {c.number}</span>}</>}
         crumbs={[["العقود", "/club/contracts"], [name]]}
         actions={<Link className="btn btn-light" href={`/print/contract/${c.id}`} target="_blank">🖨 طباعة العقد (نموذج الاتحاد)</Link>} />
       <Flash sp={sp} />
+      {loan && <div className="alert info">📄 <strong>عقد إعارة</strong> بين ناديكم واللاعب لمدة الإعارة ({c.startDate} ← {c.endDate}) — النادي الأصلي: <strong>{d.loan?.parentClub || "— (أكمله في بيانات الإعارة بالطلب)"}</strong>. يبقى عقد اللاعب مع ناديه الأصلي ساريًا، وتؤخذ مدة الإعارة والنادي الأصلي من بيانات الطلب.</div>}
       {c.status === "RETURNED" && c.returnNote && <div className="alert warn">↩ أعادته لجنة أوضاع اللاعبين للاستكمال: <strong>{c.returnNote}</strong></div>}
 
       {editable && (
@@ -102,7 +104,15 @@ export default async function ClubContract({ params, searchParams }: { params: P
               <Field label="البطاقة صالحة حتى"><input type="date" name="aLicenseExpiry" defaultValue={d.agent?.licenseExpiry} /></Field>
             </div>
           </fieldset>
-          <fieldset className="form-sec"><legend>المادة (2) — مدة العقد</legend>
+          <fieldset className="form-sec"><legend>{loan ? "المادة (2) — مدة الإعارة" : "المادة (2) — مدة العقد"}</legend>
+            {loan ? (
+              <div className="form f3">
+                <Field label="مدة الإعارة (كتابة) *" hint="مثال: ستة أشهر / موسم رياضي"><input name="duration" defaultValue={d.duration} /></Field>
+                <Field label="تبدأ في" hint="من بيانات الإعارة في الطلب"><input type="date" name="startDate" defaultValue={c.startDate} readOnly /></Field>
+                <Field label="تنتهي في" hint="من بيانات الإعارة في الطلب"><input type="date" name="endDate" defaultValue={c.endDate} readOnly /></Field>
+                <input type="hidden" name="termType" value="DATE" />
+              </div>
+            ) : (
             <div className="form f3">
               <Field label="مدة العقد (كتابة) *" hint="مثال: موسمان رياضيان / سنة واحدة"><input name="duration" defaultValue={d.duration} /></Field>
               <Field label="يبدأ في *"><input type="date" name="startDate" defaultValue={c.startDate} required /></Field>
@@ -113,12 +123,12 @@ export default async function ClubContract({ params, searchParams }: { params: P
                 {[...Array(4)].map((_, i) => { const y = new Date().getFullYear() + i; const n = `${y}/${y + 1}`; return allSeasons.some((s) => s.name === n) ? null : <option key={n} value={n}>{n}</option>; })}
               </select></Field>
               <Field label="ينتهي في *" hint="آخر يوم في العقد (أو نهاية الموسم)"><input type="date" name="endDate" defaultValue={c.endDate} required /></Field>
-            </div>
+            </div>)}
           </fieldset>
-          <fieldset className="form-sec"><legend>المادة (4) — المقابل المالي</legend>
+          <fieldset className="form-sec"><legend>{loan ? "المادة (4) — المقابل المالي خلال مدة الإعارة (يدفعه ناديكم)" : "المادة (4) — المقابل المالي"}</legend>
             <div className="form f3">
               <Field label="العملة"><select name="currency" defaultValue={c.currency}><option value="LYD">دينار ليبي</option><option value="USD">دولار أمريكي</option><option value="EUR">يورو</option></select></Field>
-              <Field label="القيمة الإجمالية لكامل المدة *"><input type="number" step="0.01" min="0" name="totalValue" defaultValue={c.totalValue ?? ""} /><W k="totalValue" /></Field>
+              <Field label={loan ? "القيمة الإجمالية لمدة الإعارة *" : "القيمة الإجمالية لكامل المدة *"}><input type="number" step="0.01" min="0" name="totalValue" defaultValue={c.totalValue ?? ""} /><W k="totalValue" /></Field>
               <Field label="مقدم العقد (إن وُجد)"><input type="number" step="0.01" min="0" name="signingBonus" defaultValue={c.signingBonus ?? ""} /><W k="signingBonus" /></Field>
               <Field label="الراتب الشهري *"><input type="number" step="0.01" min="0" name="monthlySalary" defaultValue={c.monthlySalary ?? ""} /><W k="monthlySalary" /></Field>
               <Field label="بدل السكن السنوي"><input type="number" step="0.01" min="0" name="housingAmount" defaultValue={c.housingAmount ?? ""} /><W k="housingAmount" /></Field>

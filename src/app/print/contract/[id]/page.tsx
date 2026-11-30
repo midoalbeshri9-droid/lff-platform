@@ -32,6 +32,8 @@ export default async function ContractPrint({ params }: { params: Promise<{ id: 
     <>مبلغ{k === "totalValue" ? " إجمالي" : ""} وقدره <span className="ec-box">{v(fmt(c[k]), "")}</span> ( {cur === "LYD" ? "د.ل" : cur} ) بالحروف/ {v(amountWords(c[k], cur), "..................................................")}</>
   );
   const draft = c.status !== "ACTIVE" && c.status !== "SUBMITTED";
+  const loan = c.kind === "LOAN";
+  const TITLE = loan ? "عقد إعارة لاعب كرة قدم محترف" : "عقد لاعب كرة قدم محترف";
   const Sheet = ({ children, title, n }: { children: React.ReactNode; title?: string; n: number }) => {
     return (
       <div className="sheet ec">
@@ -66,7 +68,7 @@ export default async function ContractPrint({ params }: { params: Promise<{ id: 
             <img src="/img/logo-256.png" alt="" />
             <div className="ltr-b"><div className="b">Libyan Football Federation</div><div>Players Status And Transfers Committee</div></div>
           </div>
-          <div className="ec-ct">عقد لاعب كرة قدم محترف</div>
+          <div className="ec-ct">{TITLE}</div>
           <div className="ec-nr">رقم <span className="ec-nbox">{c.number ?? ""}</span> Nr</div>
           <div className="ec-cl"><span>اسم اللاعب رباعي/</span><b>{name}</b></div>
           <div className="ec-cl ltr-b"><span>PLAYER NAME:</span><b>{d?.player.nameEn}</b></div>
@@ -76,7 +78,7 @@ export default async function ContractPrint({ params }: { params: Promise<{ id: 
         </div>
       </div>
 
-      <Sheet n={1} title="عقد لاعب كرة قدم محترف">
+      <Sheet n={1} title={TITLE}>
         <p>إنه في يوم {v(dayName(d?.signDate), "..........")} الموافق {v(dmy(d?.signDate), "..../..../20....")}م. في مدينة {v(d?.signCity, "..............")} بدولة {v(d?.signCountry, "..............")}.</p>
         <p className="ec-k">- تم الاتفاق بين كل من:-</p>
         <p>1. نادي/ {v(club)} . عنوانه/ {v(d?.club.address)} هاتف ({v(d?.club.phone && <span className="ltr">{d.club.phone}</span>, "..............")}). البريد الالكتروني/ {v(d?.club.email && <span className="ltr">{d.club.email}</span>)} ويمثله في التوقيع على هذا العقد السيد/ {v(d?.club.repName)} بصفته {v(d?.club.repTitle, "رئيس النادي")}. ويشار إليه في هذا العقد <b>&quot;بالطرف الأول&quot;</b></p>
@@ -88,10 +90,11 @@ export default async function ContractPrint({ params }: { params: Promise<{ id: 
       <Sheet n={2}>
         <p className="ec-art">التمهيد</p>
         <p>حيث أن الطرف الأول (النادي) يرغب في إبرام علاقة تعاقدية ملزمة قانوناً مع الطرف الثاني (اللاعب) من أجل الاستفادة من خدماته كلاعب كرة قدم محترف للعب معه بفريق الأكابر لكرة القدم، وحيث أن الطرف الثاني يوافق على اللعب مع الطرف الأول كلاعب محترف طبقاً لشروط هذا العقد وأحكامه. وبعد أن أقرّ الطرفان بأهليتهما القانونية للتعاقد، فقد اتفقا الطرفان وتراضيا فيما بينهما على إبرام هذا العقد وفقاً لشروطه وأحكامه.</p>
+        {loan && <p>وحيث أن الطرف الثاني مرتبط بعقد ساري مع نادي/ {v(d?.loan?.parentClub)} (النادي الأصلي)، وقد اتُّفق على انتقاله مؤقتاً (إعارة) إلى الطرف الأول بموجب اتفاقية الانتقال المؤقت، فإن هذا العقد يُعد عقد إعارة يسري طوال مدة الإعارة فقط، ويبقى عقد اللاعب مع ناديه الأصلي سارياً، ويعود اللاعب إلى ناديه الأصلي بانتهاء مدة الإعارة.</p>}
         <p className="ec-art">المادة (1)</p>
         <p>يُعتبر هذا التمهيد جزءاً لا يتجزأ من هذا العقد</p>
         <p className="ec-art">المادة (2)</p>
-        <p>مدة هذا العقد ({v(d?.duration, "..............")}). يبدأ سريان هذا العقد من يوم/ {v(dayName(c.startDate), "..........")} الموافق: {v(dmy(c.startDate), "..../..../20....")}م.
+        <p>مدة {loan ? "الإعارة" : "هذا العقد"} ({v(d?.duration, "..............")}). يبدأ سريان هذا العقد من يوم/ {v(dayName(c.startDate), "..........")} الموافق: {v(dmy(c.startDate), "..../..../20....")}م.
           {" "}وينتهي بانتهاء الموسم الرياضي ({v(d?.termType === "SEASON" ? <span className="ltr">{d.endSeason}</span> : null, "20....م/20....م")}). للعقد المحدد بنهاية موسمية.
           {" "}وينتهي في يوم/ {v(d?.termType === "DATE" ? dayName(c.endDate) : null, "..........")}. الموافق: {v(d?.termType === "DATE" ? dmy(c.endDate) : null, "..../..../20....")}م. للعقد المحدد بفترة زمنية.</p>
         <p className="ec-art">المادة (3)</p>

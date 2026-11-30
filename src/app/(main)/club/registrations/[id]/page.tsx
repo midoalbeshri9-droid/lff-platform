@@ -44,7 +44,7 @@ export default async function ClubReg({ params, searchParams }: { params: Promis
   const bMiss = nb ? basisMissing(r) : [];
   const clubList = editable && nb ? await db.select({ id: clubs.id, name: clubs.name }).from(clubs).where(ne(clubs.id, u.clubId)).orderBy(asc(clubs.name)) : [];
   const fixedFrom = (r.type === "TRANSFER" || r.type === "LOAN") && r.originResponse !== "NOT_REQUIRED" ? x.fromClub : null;
-  const cReq = contractRequired(p.professionalLevel, r.type, r.regBasis);
+  const cReq = contractRequired(p.professionalLevel);
   const oLeft = r.originResponse === "PENDING" && r.submittedAt && oDays > 0 ? Math.max(0, Math.ceil((new Date(r.submittedAt).getTime() + oDays * 864e5 - Date.now()) / 864e5)) : null;
 
   return (

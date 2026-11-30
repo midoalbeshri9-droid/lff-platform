@@ -105,11 +105,11 @@ export function RegBasisFields({ v, clubs, withLevel, level: level0 = "AMATEUR",
                   {!free && <input type="number" name="loanFee" min={0} step="0.01" placeholder="القيمة (د.ل)" value={lfee} onChange={(e) => setLfee(e.target.value)} style={{ marginTop: ".35rem" }} />}
                 </div>
                 {!free && <div className="field"><label>تاريخ السداد *</label><input type="date" name="feeDueDate" defaultValue={v?.feeDueDate ?? ""} /></div>}
-                <div className="alert info full" style={{ margin: 0, fontSize: ".85rem" }}>في الإعارة يُرفع <strong>عقد الإعارة مع ناديكم</strong> في قسم المستندات، ولا يُكتب عقد جديد — يبقى عقد اللاعب مع ناديه الأصلي ساريًا.</div>
+                <div className="alert info full" style={{ margin: 0, fontSize: ".85rem" }}>في الإعارة يُكتب <strong>عقد الإعارة مع ناديكم إلكترونيًا</strong> من قسم «العقد»، وتُرفع اتفاقية الانتقال المؤقت في المستندات — ويبقى عقد اللاعب مع ناديه الأصلي ساريًا.</div>
               </>
             )}
           </div>
-          <p className="muted" style={{ fontSize: ".82rem", margin: ".5rem 0 0" }}>المستندات المطلوبة تتحدد حسب اختيارك وتظهر في قسم «المستندات» بعد الحفظ. {term !== "TEMP" && " ويُدخل عقد اللاعب على نموذج العقد الإلكتروني."}</p>
+          <p className="muted" style={{ fontSize: ".82rem", margin: ".5rem 0 0" }}>المستندات المطلوبة تتحدد حسب اختيارك وتظهر في قسم «المستندات» بعد الحفظ. {term === "TEMP" ? " ويُكتب عقد الإعارة على نموذج العقد الإلكتروني." : " ويُدخل عقد اللاعب على نموذج العقد الإلكتروني."}</p>
         </fieldset>
       )}
     </>

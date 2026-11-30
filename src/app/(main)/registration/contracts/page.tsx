@@ -38,7 +38,7 @@ export default async function RegContracts({ searchParams }: { searchParams: SP 
         {rows.length === 0 ? <Empty>لا توجد عقود بهذه الحالة.</Empty> : (
           <table className="t"><thead><tr><th>اللاعب</th><th>النادي</th><th>رقم العقد</th><th>المدة</th><th className="num">القيمة</th><th>أُرسل</th><th>الحالة</th><th></th></tr></thead>
             <tbody>{rows.map(({ c, name, club }) => (
-              <tr key={c.id}><td><strong>{name}</strong></td><td>{club}</td><td className="kbd">{c.number ?? "—"}</td>
+              <tr key={c.id}><td><strong>{name}</strong>{c.kind === "LOAN" && <> <span className="b b-amber">إعارة</span></>}</td><td>{club}</td><td className="kbd">{c.number ?? "—"}</td>
                 <td>{fmtDate(c.startDate)} ← {fmtDate(c.endDate)}</td>
                 <td className="num">{c.totalValue ? (c.currency === "LYD" ? money(c.totalValue) : `${Number(c.totalValue).toLocaleString("en-US")} ${c.currency}`) : "—"}</td>
                 <td>{c.submittedAt ? fmtDateTime(c.submittedAt) : "—"}</td>

@@ -180,8 +180,8 @@ export async function migrate() {
     const [ex] = await db.select({ id: s.documentTypes.id }).from(s.documentTypes).where(eq(s.documentTypes.name, name));
     if (!ex) { await db.insert(s.documentTypes).values({ name, requiredFor: req, onlyProfessional: true, sortOrder: order }); console.log("✓ نوع مستند:", name); }
   }
-  // الإعارة: مستندها «عقد الإعارة مع النادي المعار إليه» (عقد اللاعب مع ناديه الأصلي يبقى ساريًا)، والمخالصة مطلوبة أيضًا لمن انتهى عقده
-  await db.execute(sql`update document_types set name = 'عقد الإعارة مع النادي المعار إليه' where name in ('عقد الإعارة', 'اتفاقية الانتقال المؤقت (الإعارة)')`);
+  // الإعارة: مستندها «اتفاقية الانتقال المؤقت» بين الأطراف، وعقد الإعارة نفسه إلكتروني (عقد اللاعب الأصلي يبقى ساريًا)، والمخالصة مطلوبة أيضًا لمن انتهى عقده
+  await db.execute(sql`update document_types set name = 'اتفاقية الانتقال المؤقت (الإعارة)' where name in ('عقد الإعارة', 'عقد الإعارة مع النادي المعار إليه')`);
   await db.execute(sql`update document_types set required_for = array_append(required_for, 'CONTRACT_EXPIRED') where name = 'مخالصة النادي السابق' and not ('CONTRACT_EXPIRED' = any(required_for))`);
   // 23) إلغاء صفة «هاوٍ تحت العقد»: من له عقد ساري معتمد يصبح محترفًا، والباقي هاوٍ
   const ac = await db.execute(sql`update players set professional_level = case when exists (select 1 from contracts c where c.player_id = players.id and c.status = 'ACTIVE' and c.end_date >= current_date) then 'PROFESSIONAL'::pro_level else 'AMATEUR'::pro_level end where professional_level = 'AMATEUR_CONTRACT'`);

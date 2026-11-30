@@ -713,10 +713,13 @@ export type ContractDoc = {
   player: { nameEn: string; nationality: string; birthPlace: string; birthDate: string; idType: string; idNumber: string; idIssuePlace: string; idIssueDate: string; idExpiry: string; address: string; phone: string; email: string };
   agent: { name: string; nationality: string; passportNo: string; passportPlace: string; passportIssue: string; passportExpiry: string; licenseNo: string; licenseIssuer: string; licenseExpiry: string } | null;
   duration: string; termType: "SEASON" | "DATE"; endSeason: string;
+  /** عقد الإعارة: النادي الأصلي الذي يبقى عقد اللاعب معه ساريًا */
+  loan?: { parentClub: string } | null;
 };
 export const contracts = pgTable("contracts", {
   id: serial("id").primaryKey(),
   registrationId: integer("registration_id").notNull().unique().references(() => registrations.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull().default("PRO"), // PRO عقد لاعب محترف | LOAN عقد إعارة مع النادي المعار إليه (يبقى عقده الأصلي ساريًا)
   playerId: integer("player_id").notNull().references(() => players.id),
   clubId: integer("club_id").notNull().references(() => clubs.id),
   startDate: d("start_date").notNull(),

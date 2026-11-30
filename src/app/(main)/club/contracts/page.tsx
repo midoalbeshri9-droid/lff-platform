@@ -44,7 +44,7 @@ export default async function ClubContracts() {
         {rows.length === 0 ? <Empty>لا توجد عقود بعد — أنشئ عقدًا من القائمة أدناه.</Empty> : (
           <table className="t"><thead><tr><th>اللاعب</th><th>رقم العقد</th><th>المدة</th><th className="num">القيمة الإجمالية</th><th>الحالة</th><th></th></tr></thead>
             <tbody>{rows.map(({ c, name }) => (
-              <tr key={c.id}><td><strong>{name}</strong></td><td className="kbd">{c.number ?? "—"}</td><td>{fmtDate(c.startDate)} ← {fmtDate(c.endDate)}</td>
+              <tr key={c.id}><td><strong>{name}</strong>{c.kind === "LOAN" && <> <span className="b b-amber">إعارة</span></>}</td><td className="kbd">{c.number ?? "—"}</td><td>{fmtDate(c.startDate)} ← {fmtDate(c.endDate)}</td>
                 <td className="num">{c.totalValue ? (c.currency === "LYD" ? money(c.totalValue) : `${Number(c.totalValue).toLocaleString("en-US")} ${c.currency}`) : "—"}</td>
                 <td><Badge v={CONTRACT_STATUS[c.status]} />{c.status === "RETURNED" && c.returnNote && <div className="danger-text" style={{ fontSize: ".8rem" }}>{c.returnNote}</div>}</td>
                 <td><Link className="btn btn-sm btn-light" href={`/club/contracts/${c.id}`}>{["DRAFT", "RETURNED"].includes(c.status) ? "تحرير" : "عرض"}</Link></td></tr>))}</tbody></table>
