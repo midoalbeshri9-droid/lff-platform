@@ -75,6 +75,33 @@ export const notifications = pgTable("notifications", {
   at: ts("at").notNull().defaultNow(),
 }, (t) => [index("notif_user_idx").on(t.userId, t.isRead)]);
 
+/** جلسات الدخول: كل دخول ناجح سجل مستقل (الجهاز، العنوان، آخر نشاط) — يمكن إنهاء أي جلسة منفردة */
+export const userSessions = pgTable("user_sessions", {
+  id: text("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  lastSeenAt: ts("last_seen_at").notNull().defaultNow(),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  deviceId: text("device_id"),
+  version: integer("version").notNull().default(0), // نسخة جلسات المستخدم عند الإنشاء (تغيير كلمة المرور يبطل كل ما قبلها)
+  via: text("via"), // PASSWORD | 2FA | BACKUP | ACTIVATE | PASSWORD_CHANGE
+  revokedAt: ts("revoked_at"),
+}, (t) => [index("usess_user_idx").on(t.userId, t.createdAt)]);
+
+/** محاولات الدخول (ناجحة وفاشلة) — لحدّ المحاولات من نفس العنوان وكشف التخمين */
+export const loginAttempts = pgTable("login_attempts", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  at: ts("at").notNull().defaultNow(),
+  ip: text("ip"),
+  username: text("username"),
+  userId: integer("user_id"),
+  kind: text("kind").notNull(), // PASSWORD | 2FA | FORGOT
+  ok: boolean("ok").notNull(),
+  reason: text("reason"), // BAD_PASSWORD | NO_USER | BAD_CODE | LOCKED | IP_BLOCKED
+  userAgent: text("user_agent"),
+}, (t) => [index("la_ip_idx").on(t.ip, t.at), index("la_user_idx").on(t.username, t.at)]);
+
 export const counters = pgTable("counters", {
   key: text("key").primaryKey(),
   value: integer("value").notNull(),

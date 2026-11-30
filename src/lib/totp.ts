@@ -58,7 +58,7 @@ export function sealSecret(secret: string) {
 export function openSecret(sealed: string) {
   const [v, iv, tag, enc] = sealed.split(".");
   if (v !== "v1") throw new Error("صيغة غير معروفة");
-  const d = crypto.createDecipheriv("aes-256-gcm", key(), Buffer.from(iv, "base64"));
+  const d = crypto.createDecipheriv("aes-256-gcm", key(), Buffer.from(iv, "base64"), { authTagLength: 16 });
   d.setAuthTag(Buffer.from(tag, "base64"));
   return Buffer.concat([d.update(Buffer.from(enc, "base64")), d.final()]).toString("utf8");
 }

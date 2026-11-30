@@ -67,6 +67,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ key: st
   if (!buf) return new Response("not found", { status: 404 });
   return new Response(new Uint8Array(buf), {
     headers: { "Content-Type": mimeOf(key), "Cache-Control": key.startsWith("archive/") ? "private, no-store" : "private, max-age=3600", "X-Content-Type-Options": "nosniff",
+      // الصور تُعرض معزولة تمامًا (لا سكربتات). ملفات PDF تُترك لعارض المتصفح المعزول أصلًا
+      ...(mimeOf(key).startsWith("image/") ? { "Content-Security-Policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox" } : {}),
       ...(dispName ? { "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(dispName)}` } : {}) },
   });
 }

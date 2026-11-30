@@ -8,7 +8,12 @@ function secure(res: NextResponse, pathname: string) {
   // نوافذ الدوري مصمَّمة للتضمين في مواقع أخرى؛ ما عداها لا يُعرض داخل إطار موقع آخر (منع خداع النقر)
   const embeddable = pathname.startsWith("/league/widget");
   if (!embeddable) res.headers.set("X-Frame-Options", "SAMEORIGIN");
-  res.headers.set("Content-Security-Policy", `${embeddable ? "frame-ancestors *" : "frame-ancestors 'self'"}; object-src 'none'; base-uri 'self'; form-action 'self'`);
+  // لا تُحمَّل سكربتات أو اتصالات إلا من المنظومة نفسها: حتى لو حُقن نص خبيث لا يستطيع جلب سكربت خارجي أو إرسال البيانات لموقع آخر
+  res.headers.set("Content-Security-Policy", [
+    embeddable ? "frame-ancestors *" : "frame-ancestors 'self'",
+    "default-src 'self'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self' data:",
+    "connect-src 'self'", "frame-src 'self'", "worker-src 'self' blob:", "object-src 'none'", "base-uri 'self'", "form-action 'self'",
+  ].join("; "));
   res.headers.set("X-Content-Type-Options", "nosniff");
   res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   res.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains");
@@ -21,7 +26,7 @@ export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const headers = new Headers(req.headers);
   headers.set("x-path", pathname);
-  if (PUBLIC.some((p) => pathname === p || pathname.startsWith(p + "/") || pathname.startsWith(p))) {
+  if (PUBLIC.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
     return secure(NextResponse.next({ request: { headers } }), pathname);
   }
   const token = req.cookies.get("lff_session")?.value;

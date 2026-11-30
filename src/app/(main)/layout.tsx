@@ -209,6 +209,7 @@ async function buildNav(u: CurrentUser): Promise<NavItem[]> {
         ...(u.can("admin.clubs") ? [{ label: "🏟 الأندية", href: "/admin/clubs" }, { label: "🪜 الدرجات ومديروها", href: "/admin/divisions" }] : []),
         ...(u.can("admin.settings") ? [{ label: "⚙ الإعدادات العامة", href: "/admin/settings" }, { label: "📧 إعدادات البريد (Gmail)", href: "/admin/mail" }] : []),
         ...(u.can("admin.outbox") ? [{ label: "✉ صندوق الرسائل (روابط التفعيل)", href: "/admin/outbox" }] : []),
+        ...(u.can("admin.users") ? [{ label: "🔒 مراقبة الأمان", href: "/admin/security" }] : []),
         ...(u.can("admin.audit") ? [{ label: "🛡 سجل العمليات", href: "/admin/audit" }] : []),
       ],
     });

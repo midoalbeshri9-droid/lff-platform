@@ -10,7 +10,7 @@ const file = path.join(root, "neon-url.txt");
 if (!fs.existsSync(file)) { console.log("neon-url.txt not found"); process.exit(1); }
 const dir = path.join(root, "data", "import");
 const pick = process.argv[3] || fs.readdirSync(dir).filter((f) => /^decisions-.*\.json$/.test(f)).sort((a, b) => fs.statSync(path.join(dir, b)).mtimeMs - fs.statSync(path.join(dir, a)).mtimeMs)[0];
-if (!pick || !fs.existsSync(path.join(dir, pick))) { console.log("missing data/import/decisions-*.json"); process.exit(1); }
+if (!pick || !/^[\w.-]+\.json$/.test(pick) || !fs.existsSync(path.join(dir, pick))) { console.log("missing data/import/decisions-*.json"); process.exit(1); }
 console.log("File: data/import/" + pick);
 const url = fs.readFileSync(file, "utf8").trim().replace(/&?channel_binding=require/, "").replace("-pooler.", ".");
 const env = { ...process.env, DATABASE_URL: url, DIRECT_URL: url, DATABASE_SSL: "true" };

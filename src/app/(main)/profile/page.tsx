@@ -26,7 +26,7 @@ async function changePassword(f: FormData) {
     if (nw !== cf) throw new UserError("تأكيد كلمة المرور غير مطابق");
     const ver = row.sessionVersion + 1;
     await db.update(users).set({ passwordHash: await bcrypt.hash(nw, 10), mustChangePassword: false, sessionVersion: ver }).where(eq(users.id, u.id));
-    await createSession(u.id, ver);
+    await createSession(u.id, ver, "PASSWORD_CHANGE");
     await audit(u, "تغيير كلمة المرور", "User", u.id);
     if (u.mustChangePassword) target = homeFor({ ...u, mustChangePassword: false });
     return "تم تغيير كلمة المرور";
@@ -74,7 +74,7 @@ export default async function Profile({ searchParams }: { searchParams: SP }) {
       {u.mustChangePassword && <div className="alert warn">يجب تغيير كلمة المرور المؤقتة قبل استخدام المنظومة.</div>}
       <div className="card" style={{ maxWidth: 560 }}>
         <h2>تغيير كلمة المرور</h2>
-        <p style={{ marginTop: 0 }}><a className="btn btn-sm btn-light" href="/profile/2fa">🔐 التحقق بخطوتين: {u.totpEnabled ? "مفعّل ✓" : "غير مفعّل — فعّله"}</a></p>
+        <p style={{ marginTop: 0 }}><a className="btn btn-sm btn-light" href="/profile/2fa">🔐 التحقق بخطوتين: {u.totpEnabled ? "مفعّل ✓" : "غير مفعّل — فعّله"}</a> <a className="btn btn-sm btn-light" href="/profile/sessions">💻 الأجهزة والجلسات</a></p>
         <form action={changePassword} className="form f1">
           <Field label="كلمة المرور الحالية"><input type="password" name="current" dir="ltr" required /></Field>
           <Field label="كلمة المرور الجديدة" hint="8 أحرف على الأقل، حروف وأرقام"><input type="password" name="new" dir="ltr" required /></Field>

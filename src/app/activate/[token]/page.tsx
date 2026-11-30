@@ -30,7 +30,7 @@ export default async function Activate({ params, searchParams }: { params: Promi
       await db.update(users).set({ passwordHash: await bcrypt.hash(pw, 10), isVerified: true, verifiedAt: new Date(), mustChangePassword: false, sessionVersion: ver, failedLogins: 0, lockedUntil: null }).where(eq(users.id, tk.u.id));
       await consumeToken(tk.t.id);
       await audit({ id: tk.u.id, fullName: tk.u.fullName }, "تفعيل الحساب", "User", tk.u.id);
-      await createSession(tk.u.id, ver);
+      await createSession(tk.u.id, ver, "ACTIVATE");
       target = homeFor({ isClub: isClubRole(tk.u.role), isOfficial: isOfficialRole(tk.u.role), mustChangePassword: false });
     } catch (e) {
       redirect(`/activate/${token}?err=${encodeURIComponent(e instanceof UserError ? e.message : "تعذّر التفعيل")}`);

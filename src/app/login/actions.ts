@@ -8,31 +8,34 @@ import { createSession, homeFor, createPending2fa, readPending2fa, clearPending2
 import { openSecret, verifyTotp, consumeBackupCode } from "@/lib/totp";
 import { isClubRole, isOfficialRole } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
+import { clientInfo, ipBlockedFor, recordAttempt, registerFailure, alertNewDevice } from "@/lib/security";
 
-const MAX_FAILS = 5;
-const LOCK_MIN = 15;
 
 export async function login(form: FormData) {
   const username = String(form.get("username") ?? "").trim().toLowerCase();
   const password = String(form.get("password") ?? "");
   const next = String(form.get("next") ?? "");
+  const { ip, ua } = await clientInfo();
+  const blocked = await ipBlockedFor(ip, "LOGIN");
+  if (blocked) {
+    await recordAttempt({ ip, ua, username, kind: "PASSWORD", ok: false, reason: "IP_BLOCKED" });
+    redirect(`/login?error=ratelimit&m=${blocked}`);
+  }
   const [u] = await db.select().from(users).where(eq(sql`lower(${users.username})`, username)).limit(1);
   if (!u || !u.isActive) {
     await bcrypt.compare(password, "$2a$10$abcdefghijklmnopqrstuuJ5bQe1QbYgGZ7W0h3e3Hn6p7r3s2K6"); // توحيد زمن الاستجابة
+    await recordAttempt({ ip, ua, username, userId: u?.id, kind: "PASSWORD", ok: false, reason: u ? "INACTIVE" : "NO_USER" });
     redirect("/login?error=1");
   }
   if (u.lockedUntil && u.lockedUntil > new Date()) {
     const m = Math.ceil((u.lockedUntil.getTime() - Date.now()) / 60000);
+    await recordAttempt({ ip, ua, username, userId: u.id, kind: "PASSWORD", ok: false, reason: "LOCKED" });
     redirect(`/login?error=locked&m=${m}`);
   }
   const ok = await bcrypt.compare(password, u.passwordHash);
   if (!ok) {
-    const fails = u.failedLogins + 1;
-    await db
-      .update(users)
-      .set({ failedLogins: fails >= MAX_FAILS ? 0 : fails, lockedUntil: fails >= MAX_FAILS ? new Date(Date.now() + LOCK_MIN * 60000) : null })
-      .where(eq(users.id, u.id));
-    if (fails >= MAX_FAILS) await audit({ id: u.id, fullName: u.fullName }, "قفل الحساب", "User", u.id, "محاولات دخول فاشلة متكررة");
+    await recordAttempt({ ip, ua, username, userId: u.id, kind: "PASSWORD", ok: false, reason: "BAD_PASSWORD" });
+    await registerFailure(u, ip, ua, "كلمات مرور خاطئة متكررة");
     redirect("/login?error=1");
   }
   // لا يُكشف أن الحساب غير مفعّل إلا بعد صحة كلمة المرور
@@ -43,8 +46,10 @@ export async function login(form: FormData) {
     redirect("/login/2fa");
   }
   await db.update(users).set({ failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() }).where(eq(users.id, u.id));
-  await createSession(u.id, u.sessionVersion);
-  await audit({ id: u.id, fullName: u.fullName }, "تسجيل دخول", "User", u.id);
+  const { newDevice } = await createSession(u.id, u.sessionVersion, "PASSWORD");
+  await recordAttempt({ ip, ua, username, userId: u.id, kind: "PASSWORD", ok: true });
+  if (newDevice) await alertNewDevice(u, ip, ua);
+  await audit({ id: u.id, fullName: u.fullName }, "تسجيل دخول", "User", u.id, newDevice ? "من جهاز جديد" : null);
   const home = homeFor({ isClub: isClubRole(u.role), isOfficial: isOfficialRole(u.role), mustChangePassword: u.mustChangePassword });
   const safeNext = /^\/(?![\/\\])/.test(next) && !/[\r\n]/.test(next);
   redirect(safeNext && !u.mustChangePassword ? next : home);
@@ -55,6 +60,9 @@ export async function verify2fa(form: FormData) {
   const p = await readPending2fa();
   if (!p) redirect("/login?error=2fa-expired");
   const code = String(form.get("code") ?? "").trim();
+  const { ip, ua } = await clientInfo();
+  const blocked = await ipBlockedFor(ip, "LOGIN");
+  if (blocked) { await clearPending2fa(); redirect(`/login?error=ratelimit&m=${blocked}`); }
   const [u] = await db.select().from(users).where(eq(users.id, p.uid)).limit(1);
   if (!u || !u.isActive || u.sessionVersion !== p.v || !u.totpEnabled || !u.totpSecret) { await clearPending2fa(); redirect("/login?error=1"); }
   if (u.lockedUntil && u.lockedUntil > new Date()) {
@@ -64,9 +72,9 @@ export async function verify2fa(form: FormData) {
   const step = /^\d[\d\s]{5,}$/.test(code) ? verifyTotp(openSecret(u.totpSecret), code, u.totpLastStep) : null;
   const rest = step == null ? consumeBackupCode(u.totpBackup, code) : null;
   if (step == null && rest == null) {
-    const fails = u.failedLogins + 1;
-    await db.update(users).set({ failedLogins: fails >= MAX_FAILS ? 0 : fails, lockedUntil: fails >= MAX_FAILS ? new Date(Date.now() + LOCK_MIN * 60000) : null }).where(eq(users.id, u.id));
-    if (fails >= MAX_FAILS) { await audit({ id: u.id, fullName: u.fullName }, "قفل الحساب", "User", u.id, "رموز تحقق خاطئة متكررة"); await clearPending2fa(); redirect(`/login?error=locked&m=${LOCK_MIN}`); }
+    await recordAttempt({ ip, ua, username: u.username, userId: u.id, kind: "2FA", ok: false, reason: "BAD_CODE" });
+    const locked = await registerFailure(u, ip, ua, "رموز تحقق بخطوتين خاطئة متكررة (كلمة المرور كانت صحيحة)");
+    if (locked) { await clearPending2fa(); redirect(`/login?error=locked&m=${locked}`); }
     redirect("/login/2fa?error=1");
   }
   await db.update(users).set({
@@ -74,7 +82,9 @@ export async function verify2fa(form: FormData) {
     ...(step != null ? { totpLastStep: step } : { totpBackup: rest }),
   }).where(eq(users.id, u.id));
   await clearPending2fa();
-  await createSession(u.id, u.sessionVersion);
+  const { newDevice } = await createSession(u.id, u.sessionVersion, step != null ? "2FA" : "BACKUP");
+  await recordAttempt({ ip, ua, username: u.username, userId: u.id, kind: "2FA", ok: true });
+  if (newDevice) await alertNewDevice(u, ip, ua);
   await audit({ id: u.id, fullName: u.fullName }, step != null ? "تسجيل دخول (تحقق بخطوتين)" : "تسجيل دخول برمز استرداد", "User", u.id, step == null ? `متبقٍ ${rest!.length} رموز استرداد` : null);
   const home = homeFor({ isClub: isClubRole(u.role), isOfficial: isOfficialRole(u.role), mustChangePassword: u.mustChangePassword });
   const safeNext = /^\/(?![\/\\])/.test(p.next) && !/[\r\n]/.test(p.next);

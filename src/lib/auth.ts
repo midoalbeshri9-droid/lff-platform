@@ -1,11 +1,12 @@
 import "server-only";
 import { cache } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { randomBytes } from "crypto";
 import { redirect } from "next/navigation";
 import { SignJWT, jwtVerify } from "jose";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { users, rolePermissions, clubs, officials, type Role } from "@/db/schema";
+import { users, rolePermissions, clubs, officials, userSessions, type Role } from "@/db/schema";
 import { required2faRoles } from "./totp";
 import { DEFAULT_PERMISSIONS, isClubRole, isOfficialRole, SCOPEABLE, DIVISION_ROLES } from "./permissions";
 
@@ -18,8 +19,31 @@ function secret() {
   return new TextEncoder().encode(s);
 }
 
-export async function createSession(userId: number, version: number) {
-  const token = await new SignJWT({ uid: userId, v: version })
+const DEVICE_COOKIE = "lff_dev";
+
+/**
+ * ينشئ جلسة دخول: سجل في user_sessions (الجهاز، العنوان) + رمز الجلسة في الكوكي.
+ * newDevice = أول دخول لهذا المستخدم من هذا المتصفح (وليس أول دخول له إطلاقًا)
+ */
+export async function createSession(userId: number, version: number, via = "PASSWORD"): Promise<{ sid: string; newDevice: boolean }> {
+  const jar = await cookies();
+  const h = await headers();
+  const ip = (h.get("x-real-ip") || h.get("x-forwarded-for")?.split(",")[0] || "").trim().slice(0, 64) || null;
+  const ua = (h.get("user-agent") ?? "").slice(0, 300) || null;
+  let dev = jar.get(DEVICE_COOKIE)?.value;
+  if (!dev || !/^[A-Za-z0-9_-]{16,64}$/.test(dev)) dev = randomBytes(18).toString("base64url");
+  jar.set(DEVICE_COOKIE, dev, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 2 * 365 * 86400 });
+  const prev = await db.select({ d: userSessions.deviceId }).from(userSessions).where(eq(userSessions.userId, userId)).limit(500);
+  const newDevice = prev.length > 0 && !prev.some((p) => p.d === dev);
+  const sid = randomBytes(18).toString("base64url");
+  await db.insert(userSessions).values({ id: sid, userId, ip, userAgent: ua, deviceId: dev, via, version });
+  await signSession(userId, version, sid);
+  return { sid, newDevice };
+}
+
+/** يكتب رمز الجلسة في الكوكي (يُستخدم أيضًا لإبقاء الجلسة الحالية بعد إنهاء الجلسات الأخرى) */
+export async function signSession(userId: number, version: number, sid: string) {
+  const token = await new SignJWT({ uid: userId, v: version, sid })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${SESSION_HOURS}h`)
@@ -31,6 +55,13 @@ export async function createSession(userId: number, version: number) {
     path: "/",
     maxAge: SESSION_HOURS * 3600,
   });
+}
+
+/** معرّف الجلسة الحالية (من الرمز) */
+export async function currentSid(): Promise<string | null> {
+  const t = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!t) return null;
+  try { const { payload } = await jwtVerify(t, secret()); return typeof payload.sid === "string" ? payload.sid : null; } catch { return null; }
 }
 
 /** مرحلة الدخول الوسطى: كلمة المرور صحيحة وبانتظار رمز التحقق بخطوتين (5 دقائق) */
@@ -53,6 +84,8 @@ export async function clearPending2fa() {
 }
 
 export async function destroySession() {
+  const sid = await currentSid();
+  if (sid) await db.update(userSessions).set({ revokedAt: new Date() }).where(and(eq(userSessions.id, sid), isNull(userSessions.revokedAt)));
   (await cookies()).delete(SESSION_COOKIE);
 }
 
@@ -88,11 +121,12 @@ export const getPermissionsFor = cache(async (role: Role): Promise<Set<string>> 
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  let uid: number, v: number;
+  let uid: number, v: number, sid: string | null;
   try {
     const { payload } = await jwtVerify(token, secret());
     uid = Number(payload.uid);
     v = Number(payload.v);
+    sid = typeof payload.sid === "string" ? payload.sid : null;
   } catch {
     return null;
   }
@@ -101,13 +135,18 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
       u: users,
       clubName: clubs.name,
       officialType: officials.type,
+      s: userSessions,
     })
     .from(users)
     .leftJoin(clubs, eq(users.clubId, clubs.id))
     .leftJoin(officials, eq(users.officialId, officials.id))
+    .leftJoin(userSessions, and(eq(userSessions.id, sid ?? ""), eq(userSessions.userId, users.id)))
     .where(eq(users.id, uid))
     .limit(1);
   if (!row || !row.u.isActive || row.u.sessionVersion !== v) return null;
+  // جلسة أنهاها المستخدم أو المدير من صفحة الأجهزة (الرموز القديمة بلا معرّف جلسة تنتهي وحدها خلال 12 ساعة)
+  if (sid && (!row.s || row.s.revokedAt)) return null;
+  if (row.s && Date.now() - row.s.lastSeenAt.getTime() > 5 * 60000) await db.update(userSessions).set({ lastSeenAt: new Date() }).where(eq(userSessions.id, row.s.id));
   const u = row.u;
   // موظف الدرجة الذي حدد له مدير الدرجة صلاحيات خاصة: تحل محل صلاحيات دوره
   const base = u.role === "DIV_STAFF" && u.customPerms ? new Set(u.customPerms) : await getPermissionsFor(u.role);
