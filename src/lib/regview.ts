@@ -22,7 +22,7 @@ export async function loadRegistration(id: number) {
       .from(registrationDocuments).innerJoin(documentTypes, eq(documentTypes.id, registrationDocuments.documentTypeId))
       .where(eq(registrationDocuments.registrationId, id)).orderBy(asc(documentTypes.sortOrder), desc(registrationDocuments.id)),
     db.select().from(registrationEvents).where(eq(registrationEvents.registrationId, id)).orderBy(desc(registrationEvents.at)),
-    requiredDocTypes(row.r.type, row.p),
+    requiredDocTypes(row.r.type, row.p, row.r.regBasis),
     db.select().from(documentTypes).where(and(eq(documentTypes.isActive, true), eq(documentTypes.scope, "PLAYER"))).orderBy(documentTypes.sortOrder),
     activeSuspensions(row.p.id),
     db.select().from(cardPrints).where(eq(cardPrints.registrationId, id)).orderBy(desc(cardPrints.printedAt)),

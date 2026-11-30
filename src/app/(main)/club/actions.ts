@@ -10,7 +10,7 @@ import { requireClubUser } from "@/lib/auth";
 import { audit, notifyRoles, notifyClub, notifyStaff } from "@/lib/audit";
 import {
   getCurrentSeason, openWindow, categoryFor, findDuplicates, activeRegistration, lastApproved, logEvent, missingDocs, getSetting,
-  assertForeignQuota, assertPlayerCap, assertNotSuspended, needsContract, photoDuplicates,
+  assertForeignQuota, assertPlayerCap, assertNotSuspended, contractRequired, photoDuplicates,
 } from "@/lib/registration";
 import { clubBlockReason } from "@/lib/finance";
 import { missingForSubmit, runningContract } from "@/lib/contracts";
@@ -18,6 +18,7 @@ import { saveLineup } from "@/lib/lineup";
 import { saveUpload, deleteObject, ALLOWED_IMG } from "@/lib/storage";
 import { attempt, str, req, int, bool, UserError, back, reqEmail, reqPhone, num, today } from "@/lib/util";
 import { ensureUniqueContact } from "@/lib/users";
+import { REG_BASIS, needsBasis, basisMissing, solidarityOf } from "@/lib/regbasis";
 import { sendActivation, unusableHash } from "@/lib/tokens";
 
 const REG_ROLES = ["REG_HEAD", "REG_STAFF"] as const;
@@ -53,6 +54,52 @@ function playerFields(f: FormData) {
   };
 }
 
+/**
+ * بيانات أساس تسجيل المحترف من النموذج (نهائي/مؤقت، الأساس، رسوم الانتقال أو الإعارة).
+ * للهاوي أو التجديد تُفرَّغ كلها. fixedFrom: النادي السابق الذي حددته المنظومة (لا يغيّره النادي)
+ */
+function basisFields(f: FormData, level: string, type: string, fixedFrom: number | null) {
+  const empty = { regTerm: null, regBasis: null, prevClubName: null, feeDueDate: null, feePayment: null, solidarityFee: null, loanStartDate: null, loanFee: null, loanFree: false, transferFee: null } as const;
+  if (!needsBasis(level, type)) return { ...empty };
+  const term = str(f, "regTerm");
+  const basis = str(f, "regBasis");
+  const regTerm = term === "FINAL" || term === "TEMP" ? term : null;
+  const regBasis = regTerm && basis && basis in REG_BASIS && (regTerm === "TEMP") === (basis === "LOAN") ? basis : null;
+  const sel = str(f, "fromClubSel");
+  const club = fixedFrom ? { fromClubId: fixedFrom, prevClubName: null } : sel === "OTHER" ? { fromClubId: null, prevClubName: str(f, "prevClubName") } : sel ? { fromClubId: Number(sel) || null, prevClubName: null } : { fromClubId: null, prevClubName: null };
+  const out = { ...empty, regTerm, regBasis, ...club, loanEndDate: null } as Record<string, unknown>;
+  if (regBasis === "TRIPARTITE") {
+    const fee = num(f, "transferFee");
+    const pay = str(f, "feePayment");
+    Object.assign(out, { transferFee: fee == null ? null : String(fee), feePayment: pay === "IMMEDIATE" || pay === "DEFERRED" ? pay : null, feeDueDate: str(f, "feeDueDate"), solidarityFee: fee == null ? null : String(solidarityOf(fee)) });
+  } else if (regBasis === "LOAN") {
+    const free = bool(f, "loanFree");
+    const fee = free ? null : num(f, "loanFee");
+    Object.assign(out, { loanStartDate: str(f, "loanStartDate"), loanEndDate: str(f, "loanEndDate"), loanFree: free, loanFee: fee == null ? null : String(fee), feeDueDate: free ? null : str(f, "feeDueDate") });
+  }
+  if (regBasis !== "TRIPARTITE" && regBasis !== "LOAN" && !fixedFrom) Object.assign(out, { fromClubId: null, prevClubName: null });
+  return out as typeof empty & { fromClubId?: number | null; prevClubName: string | null; loanEndDate?: string | null };
+}
+
+/** حفظ أساس تسجيل المحترف من صفحة الطلب */
+export async function saveRegBasis(f: FormData) {
+  const u = await requireClubUser("club.edit");
+  const id = int(f, "id")!;
+  await attempt(`/club/registrations/${id}#basis`, async () => {
+    const r = await ownReg(id, u.clubId);
+    if (!editable(r.status)) throw new UserError("لا يمكن تعديل طلب بعد إرساله");
+    const [p] = await db.select().from(players).where(eq(players.id, r.playerId));
+    // في الانتقال والإعارة داخل المنظومة يبقى النادي السابق كما حددته المنظومة
+    const fixed = (r.type === "TRANSFER" || r.type === "LOAN") && r.originResponse !== "NOT_REQUIRED" ? r.fromClubId : null;
+    const b = basisFields(f, p.professionalLevel, r.type, fixed);
+    if (b.fromClubId === u.clubId) throw new UserError("النادي السابق لا يكون ناديكم");
+    await db.update(registrations).set({ ...b, updatedAt: new Date() }).where(eq(registrations.id, id));
+    await logEvent(db, id, u.fullName, "تحديث بيانات التسجيل", b.regBasis ? REG_BASIS[b.regBasis] : null);
+    const miss = basisMissing({ ...r, ...b } as Parameters<typeof basisMissing>[0]);
+    return miss.length ? `تم الحفظ — ناقص: ${miss.join("، ")}` : "تم حفظ بيانات التسجيل — ارفع مستنداتها في قسم «المستندات»";
+  });
+}
+
 /** إضافة لاعب جديد (غير مسجل في المنظومة) مع إنشاء طلب قيد جديد كمسودة */
 export async function createPlayerAndRequest(f: FormData) {
   const u = await requireClubUser("club.edit");
@@ -80,6 +127,7 @@ export async function createPlayerAndRequest(f: FormData) {
     await db.transaction(async (tx) => {
       const [pl] = await tx.insert(players).values({ ...p, photoKey, photoHash, createdByClubId: u.clubId }).returning();
       const [r] = await tx.insert(registrations).values({
+        ...basisFields(f, p.professionalLevel, "NEW", null),
         playerId: pl.id, clubId: u.clubId, seasonId: season.id, type: "NEW", status: "DRAFT", categoryId: cat?.id,
         shirtNumber: int(f, "shirtNumber"),
         possibleDuplicates: [dups.length ? dups.map((d) => `#${d.id} ${d.fullName}${"byPhoto" in d ? " (نفس الصورة)" : ""}`).join("، ") : null, nidWarn].filter(Boolean).join(" — ") || null,
@@ -235,8 +283,12 @@ export async function submitRequest(f: FormData) {
     if (miss.length) throw new UserError("مستندات إلزامية ناقصة: " + miss.map((m) => m.name).join("، "));
     const [p] = await db.select().from(players).where(eq(players.id, r.playerId));
     if (!p.photoKey) throw new UserError("صورة اللاعب الشخصية مطلوبة");
+    if (needsBasis(p.professionalLevel, r.type)) {
+      const bm = basisMissing(r);
+      if (bm.length) throw new UserError("بيانات تسجيل المحترف ناقصة: " + bm.join("، "));
+    }
     let contractId = 0;
-    if (needsContract(p.professionalLevel) && r.type !== "LOAN") {
+    if (contractRequired(p.professionalLevel, r.type)) {
       const [c0] = await db.select().from(contracts).where(eq(contracts.registrationId, id));
       const c = c0 && c0.status !== "TERMINATED" ? c0 : await runningContract(r.playerId, u.clubId); // التجديد يغطيه عقد ساري متعدد المواسم
       if (!c) throw new UserError("عقد اللاعب مطلوب للمحترف أو الهاوي تحت العقد — اكتبه من قسم «العقد» في الطلب");

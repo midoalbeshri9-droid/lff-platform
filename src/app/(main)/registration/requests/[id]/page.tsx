@@ -11,7 +11,8 @@ import { fileUrl } from "@/lib/storage";
 import { fmtDateTime } from "@/lib/util";
 import { PageHead, Flash, Badge, Field, type SP } from "@/components/ui";
 import { Submit } from "@/components/Client";
-import { RegSummary, Timeline, DocStatusBadge, docMissing } from "@/components/RegParts";
+import { RegSummary, Timeline, DocStatusBadge, docMissing, BasisSummary } from "@/components/RegParts";
+import { needsBasis, basisMissing } from "@/lib/regbasis";
 import { reviewDoc, approveAllDocs, decide, updateRegistrationMeta, endRegistration } from "../../actions";
 import { ContractBrief } from "@/components/EContract";
 
@@ -43,6 +44,11 @@ export default async function Review({ params, searchParams }: { params: Promise
       <div className="grid g-side">
         <div>
           <RegSummary x={x} />
+          {(x.r.regTerm || needsBasis(x.p.professionalLevel, x.r.type)) && (
+            <div className="card"><div className="card-head"><h2>بيانات تسجيل المحترف</h2>
+              {needsBasis(x.p.professionalLevel, x.r.type) && (basisMissing(x.r).length ? <span className="b b-red">ناقصة: {basisMissing(x.r).join("، ")}</span> : <span className="b b-green">مكتملة ✓</span>)}</div>
+              <BasisSummary x={x} /></div>
+          )}
           {(x.contract || p.professionalLevel !== "AMATEUR") && (
             <div className="card"><h2>العقد</h2><ContractBrief c={x.contract} href={x.contract ? `/registration/contracts/${x.contract.id}` : "#"} showMoney={u.can("reg.contracts")} /></div>
           )}

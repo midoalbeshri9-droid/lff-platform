@@ -228,6 +228,16 @@ export const registrations = pgTable("registrations", {
   loanEndDate: d("loan_end_date"),
   level: text("level"), // مستوى اللاعب لحظة الاعتماد (لجواز اللاعب)
   transferFee: numeric("transfer_fee", { precision: 14, scale: 2 }),
+  // أساس تسجيل المحترف: الحالة FINAL|TEMP، والأساس (انظر lib/regbasis)، وبيانات الانتقال/الإعارة
+  regTerm: text("reg_term"),
+  regBasis: text("reg_basis"),
+  prevClubName: text("prev_club_name"), // النادي السابق/المعير إن لم يكن في المنظومة (أجنبي أو غير مسجل)
+  feeDueDate: d("fee_due_date"),
+  feePayment: text("fee_payment"), // IMMEDIATE | DEFERRED
+  solidarityFee: numeric("solidarity_fee", { precision: 14, scale: 2 }),
+  loanStartDate: d("loan_start_date"),
+  loanFee: numeric("loan_fee", { precision: 14, scale: 2 }),
+  loanFree: boolean("loan_free").notNull().default(false),
   parentalConsent: boolean("parental_consent").notNull().default(false),
   notes: text("notes"),
   possibleDuplicates: text("possible_duplicates"),

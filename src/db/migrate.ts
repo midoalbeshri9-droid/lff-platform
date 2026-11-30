@@ -167,6 +167,22 @@ export async function migrate() {
     const r = await db.execute(sql`update age_categories set name = 'أكابر' where name in ('الفريق الأول', 'الفريق الاول', 'فريق أول', 'فريق اول', 'الفريق الأول (مفتوحة)')`);
     console.log("✓ تسمية فئة أكابر", (r as { rowCount?: number }).rowCount ?? "");
   }
+  // 22) مستندات أساس تسجيل المحترف (اجتماع لجنة القيد): تُضاف مرة واحدة ويمكن للجنة تعديلها من الإعدادات
+  const basisDocs: [string, string[], number][] = [
+    ["العقد السابق للاعب", ["CONTRACT_EXPIRED"], 20],
+    ["اتفاقية فسخ العقد بالتراضي", ["MUTUAL_TERMINATION"], 21],
+    ["إخطار فسخ العقد من اللاعب ومبرراته", ["UNILATERAL_PLAYER"], 22],
+    ["قرار النادي بفسخ العقد وإخطار اللاعب به", ["UNILATERAL_CLUB"], 23],
+    ["الاتفاقية الثلاثية للانتقال النهائي", ["TRIPARTITE"], 24],
+    ["إثبات سداد رسوم الانتقال أو الإعارة", [], 26],
+  ];
+  for (const [name, req, order] of basisDocs) {
+    const [ex] = await db.select({ id: s.documentTypes.id }).from(s.documentTypes).where(eq(s.documentTypes.name, name));
+    if (!ex) { await db.insert(s.documentTypes).values({ name, requiredFor: req, onlyProfessional: true, sortOrder: order }); console.log("✓ نوع مستند:", name); }
+  }
+  // الإعارة: مستندها الحالي يصبح «اتفاقية الانتقال المؤقت»، والمخالصة مطلوبة أيضًا لمن انتهى عقده
+  await db.execute(sql`update document_types set name = 'اتفاقية الانتقال المؤقت (الإعارة)' where name = 'عقد الإعارة'`);
+  await db.execute(sql`update document_types set required_for = array_append(required_for, 'CONTRACT_EXPIRED') where name = 'مخالصة النادي السابق' and not ('CONTRACT_EXPIRED' = any(required_for))`);
   console.log("✓ اكتمل ترحيل البيانات");
 }
 

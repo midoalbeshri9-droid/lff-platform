@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, eq, or, ilike, desc } from "drizzle-orm";
+import { and, eq, or, ilike, desc, ne, asc } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { players, registrations, clubs, seasons } from "@/db/schema";
@@ -10,6 +10,7 @@ import { fmtDate } from "@/lib/util";
 import { PageHead, Flash, Badge, Field, Empty, type SP } from "@/components/ui";
 import { Submit } from "@/components/Client";
 import { PlayerFields } from "@/components/PlayerForm";
+import { RegBasisFields } from "@/components/RegBasis";
 import { createPlayerAndRequest, requestExisting } from "../../actions";
 
 type Mode = "new" | "transfer" | "return" | "any";
@@ -44,6 +45,8 @@ export default async function NewPlayer({ searchParams }: { searchParams: SP }) 
         .innerJoin(players, eq(players.id, registrations.playerId)).innerJoin(lc, eq(lc.id, registrations.clubId))
         .where(and(eq(registrations.type, "LOAN"), eq(registrations.status, "APPROVED"), eq(registrations.seasonId, season.id), eq(registrations.fromClubId, u.clubId)))
     : [];
+  const showCreate = !!q && found.length === 0 && mode !== "transfer" && mode !== "return";
+  const clubList = showCreate ? await db.select({ id: clubs.id, name: clubs.name }).from(clubs).where(ne(clubs.id, u.clubId)).orderBy(asc(clubs.name)) : [];
   const lastClub = (pid: number) => history.find((x) => x.r.playerId === pid && ["APPROVED", "EXPIRED", "TRANSFERRED"].includes(x.r.status));
   const History = ({ pid }: { pid: number }) => (
     <table className="t"><tbody>{history.filter((x) => x.r.playerId === pid).map((x) => (
@@ -54,6 +57,12 @@ export default async function NewPlayer({ searchParams }: { searchParams: SP }) 
     <>
       <PageHead title={h.title} sub={h.hint} crumbs={[h.crumb, [h.title.replace(/^\S+\s/, "")]]} />
       <Flash sp={sp} />
+      {(mode === "new" || mode === "any") && (
+        <div className="card" style={{ paddingBlock: ".8rem" }}>
+          <div className="row" style={{ alignItems: "center", gap: ".8rem" }}><strong>نوع التسجيل:</strong>
+            <div className="pills"><span className="pill on">➕ تسجيل جديد</span><Link className="pill" href="/club/renew">🔄 تجديد عقد / قيد</Link></div></div>
+        </div>
+      )}
 
       {mode === "return" && (
         <div className="card table-wrap">
@@ -125,11 +134,12 @@ export default async function NewPlayer({ searchParams }: { searchParams: SP }) 
           <Link className="btn btn-primary" href={`/club/players/new?mode=new&q=${encodeURIComponent(q)}`}>➕ تسجيله كلاعب جديد</Link></div>
       )}
 
-      {q && found.length === 0 && mode !== "transfer" && mode !== "return" && (
+      {showCreate && (
         <div className="card">
           <h2>2) لاعب جديد — غير مسجل في المنظومة</h2>
           <form action={createPlayerAndRequest} className="form">
-            <PlayerFields p={{ nationalId: /^\d{12}$/.test(q) ? q : null, passportNo: /^\d{12}$/.test(q) ? null : q }} photoRequired />
+            <PlayerFields p={{ nationalId: /^\d{12}$/.test(q!) ? q : null, passportNo: /^\d{12}$/.test(q!) ? null : q }} photoRequired hideLevel />
+            <RegBasisFields clubs={clubList} withLevel type="NEW" />
             <Field label="رقم القميص"><input type="number" name="shirtNumber" min={1} max={99} /></Field>
             <div className="full"><Submit>حفظ كمسودة والانتقال لرفع المستندات</Submit></div>
           </form>

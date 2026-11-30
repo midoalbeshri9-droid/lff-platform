@@ -55,10 +55,11 @@ export function isMinor(dob: string) {
 }
 
 /** المستندات الإلزامية لطلب معيّن */
-export async function requiredDocTypes(type: RegType, p: { professionalLevel: string; dateOfBirth: string; isForeign: boolean }) {
+export async function requiredDocTypes(type: RegType, p: { professionalLevel: string; dateOfBirth: string; isForeign: boolean }, basis?: string | null) {
   const all = await db.select().from(documentTypes).where(and(eq(documentTypes.isActive, true), eq(documentTypes.scope, "PLAYER"))).orderBy(documentTypes.sortOrder);
   return all.filter((d) => {
-    if (!d.requiredFor.includes(type)) return false;
+    // إلزامي لنوع الطلب، أو لأساس تسجيل المحترف (عقد منتهي، فسخ، اتفاقية ثلاثية، إعارة...)
+    if (!d.requiredFor.includes(type) && !(basis && d.requiredFor.includes(basis))) return false;
     if (d.onlyProfessional && p.professionalLevel === "AMATEUR") return false;
     if (d.onlyMinor && !isMinor(p.dateOfBirth)) return false;
     if (d.onlyForeign && !p.isForeign) return false;
@@ -69,11 +70,11 @@ export async function requiredDocTypes(type: RegType, p: { professionalLevel: st
 /** المستندات الناقصة: غير مرفوعة أو كل نسخها مرفوضة */
 export async function missingDocs(regId: number) {
   const [r] = await db
-    .select({ type: registrations.type, p: players })
+    .select({ type: registrations.type, basis: registrations.regBasis, p: players })
     .from(registrations)
     .innerJoin(players, eq(players.id, registrations.playerId))
     .where(eq(registrations.id, regId));
-  const req = await requiredDocTypes(r.type, r.p);
+  const req = await requiredDocTypes(r.type, r.p, r.basis);
   const docs = await db.select().from(registrationDocuments).where(eq(registrationDocuments.registrationId, regId));
   return req.filter((t) => !docs.some((d) => d.documentTypeId === t.id && d.status !== "REJECTED"));
 }
@@ -199,6 +200,10 @@ export async function assertForeignQuota(regId: number) {
 /** اللاعب المحترف أو تحت العقد يحتاج بيانات عقد */
 export function needsContract(level: string) {
   return level !== "AMATEUR";
+}
+/** العقد إلزامي في الطلب: لكل محترف (حتى في الإعارة — قرار لجنة القيد)، وللهاوي تحت العقد عدا الإعارة */
+export function contractRequired(level: string, type: string) {
+  return needsContract(level) && (type !== "LOAN" || level === "PROFESSIONAL");
 }
 
 /** لاعبون بنفس الصورة (بصمة الملف) — لاكتشاف تسجيل نفس الشخص باسم آخر */

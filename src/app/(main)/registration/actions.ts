@@ -12,7 +12,7 @@ import { guard, scopeOf, inScopeReg, inScopePlayer, inScopeComp, inScopeStaff } 
 import { requireUser } from "@/lib/auth";
 import { audit, notifyClub } from "@/lib/audit";
 import { assertShirtFree } from "@/lib/regchecks";
-import { approveRegistration, logEvent, missingDocs, categoryFor, assertForeignQuota, assertPlayerCap, assertNotSuspended, needsContract } from "@/lib/registration";
+import { approveRegistration, logEvent, missingDocs, categoryFor, assertForeignQuota, assertPlayerCap, assertNotSuspended, contractRequired } from "@/lib/registration";
 import { approveInTx, runningContract } from "@/lib/contracts";
 import { staffRequiredDocs } from "@/lib/staffreg";
 import { addCharge, feeAmount } from "@/lib/finance";
@@ -79,7 +79,7 @@ export async function decide(f: FormData) {
       if (!override) { await assertForeignQuota(id); await assertPlayerCap(id); }
       // العقد جزء من طلب القيد (كما في FIFA Connect): يُعتمد معه
       const [ct] = await db.select().from(contracts).where(eq(contracts.registrationId, id));
-      if (!override && needsContract(p.professionalLevel) && r.type !== "LOAN" && ct?.status !== "SUBMITTED" && ct?.status !== "ACTIVE" && !(await runningContract(r.playerId, r.clubId)))
+      if (!override && contractRequired(p.professionalLevel, r.type) && ct?.status !== "SUBMITTED" && ct?.status !== "ACTIVE" && !(await runningContract(r.playerId, r.clubId)))
         throw new UserError("عقد اللاعب غير مرفق بالطلب — أعد الطلب للنادي لإرفاق العقد، أو فعّل تجاوز الشروط");
       const fee = await feeAmount(`REG_${r.type}`, p.professionalLevel !== "AMATEUR");
       let number = "";

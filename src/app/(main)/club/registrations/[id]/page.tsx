@@ -8,10 +8,16 @@ import { PageHead, Flash, Field, type SP } from "@/components/ui";
 import { Submit } from "@/components/Client";
 import { PlayerFields } from "@/components/PlayerForm";
 import { RegSummary, Timeline, DocStatusBadge, docMissing } from "@/components/RegParts";
-import { updateDraft, uploadDocument, deleteDocument, submitRequest, cancelRequest } from "../../actions";
+import { updateDraft, uploadDocument, deleteDocument, submitRequest, cancelRequest, saveRegBasis } from "../../actions";
+import { asc, ne } from "drizzle-orm";
+import { db } from "@/db";
+import { clubs } from "@/db/schema";
+import { RegBasisFields } from "@/components/RegBasis";
+import { BasisSummary } from "@/components/RegParts";
+import { needsBasis, basisMissing } from "@/lib/regbasis";
 import { ContractBrief } from "@/components/EContract";
 import { createContract } from "../../contracts/actions";
-import { needsContract, getSetting } from "@/lib/registration";
+import { needsContract, contractRequired, getSetting } from "@/lib/registration";
 import { medicalMonths, medicalExpiry, freeShirt } from "@/lib/regchecks";
 import { today } from "@/lib/util";
 import { missingForSubmit, runningContract } from "@/lib/contracts";
@@ -34,6 +40,11 @@ export default async function ClubReg({ params, searchParams }: { params: Promis
   const medical = { months, expiry: mexp, expired: !!mexp && mexp < today() };
   const free = editable && !r.shirtNumber ? await freeShirt(u.clubId, r.seasonId, r.categoryId, r.id) : null;
   const oDays = Number(await getSetting("origin_deadline_days", "7"));
+  const nb = needsBasis(p.professionalLevel, r.type);
+  const bMiss = nb ? basisMissing(r) : [];
+  const clubList = editable && nb ? await db.select({ id: clubs.id, name: clubs.name }).from(clubs).where(ne(clubs.id, u.clubId)).orderBy(asc(clubs.name)) : [];
+  const fixedFrom = (r.type === "TRANSFER" || r.type === "LOAN") && r.originResponse !== "NOT_REQUIRED" ? x.fromClub : null;
+  const cReq = contractRequired(p.professionalLevel, r.type);
   const oLeft = r.originResponse === "PENDING" && r.submittedAt && oDays > 0 ? Math.max(0, Math.ceil((new Date(r.submittedAt).getTime() + oDays * 864e5 - Date.now()) / 864e5)) : null;
 
   return (
@@ -46,9 +57,23 @@ export default async function ClubReg({ params, searchParams }: { params: Promis
           {oLeft != null && <div className="alert info">⏳ بانتظار رد النادي السابق — إن لم يرد خلال {oLeft} يوم يُعتبر عدم اعتراض تلقائيًا</div>}
           {medical.expired && <div className="alert warn">🩺 الكشف الطبي للاعب منتهٍ منذ {mexp} — حدّث تاريخ الكشف بعد إجرائه</div>}
 
+          {nb && (
+            <div className="card" id="basis">
+              <div className="card-head"><h2>بيانات تسجيل المحترف</h2>{editable && (bMiss.length ? <span className="b b-red">مطلوب قبل الإرسال</span> : <span className="b b-green">مكتمل ✓</span>)}</div>
+              {editable ? (
+                <form action={saveRegBasis} className="form">
+                  <input type="hidden" name="id" value={r.id} />
+                  <RegBasisFields v={r} clubs={clubList} level={p.professionalLevel} type={r.type} fixedFrom={fixedFrom} bare />
+                  {bMiss.length > 0 && <p className="danger-text full" style={{ fontSize: ".85rem", margin: 0 }}>ناقص: {bMiss.join("، ")}</p>}
+                  <div className="full"><Submit>حفظ بيانات التسجيل</Submit></div>
+                </form>
+              ) : <BasisSummary x={x} />}
+            </div>
+          )}
+
           {(needsContract(p.professionalLevel) || x.contract) && (
             <div className="card" id="contract">
-              <div className="card-head"><h2>العقد</h2>{editable && r.type !== "LOAN" && needsContract(p.professionalLevel) && (cMiss.length ? <span className="b b-red">مطلوب قبل الإرسال</span> : <span className="b b-green">مكتمل ✓</span>)}</div>
+              <div className="card-head"><h2>العقد</h2>{editable && cReq && (cMiss.length ? <span className="b b-red">مطلوب قبل الإرسال</span> : <span className="b b-green">مكتمل ✓</span>)}</div>
               {running && <div className="alert ok">يغطي هذا الطلب عقدٌ ساري معتمد رقم {running.number} حتى {running.endDate} — <a href={`/club/contracts/${running.id}`}>عرضه</a></div>}
               {!running && <ContractBrief c={x.contract} href={x.contract ? `/club/contracts/${x.contract.id}` : "#"} showMoney
                 createSlot={u.can("club.edit") && <form action={createContract}><input type="hidden" name="regId" value={r.id} /><Submit className="btn btn-gold">📄 كتابة العقد إلكترونيًا</Submit></form>} />}
@@ -122,7 +147,8 @@ export default async function ClubReg({ params, searchParams }: { params: Promis
               {!win && <div className="alert warn">فترة القيد مغلقة — لا يمكن الإرسال الآن.</div>}
               {missing.length > 0 && <div className="alert err">أكمل المستندات الإلزامية: {missing.map((m) => m.name).join("، ")}</div>}
               {!p.photoKey && <div className="alert err">الصورة الشخصية مطلوبة.</div>}
-              {needsContract(p.professionalLevel) && !x.contract && r.type !== "LOAN" && <div className="alert err">أدخل بيانات العقد (لاعب محترف/تحت العقد).</div>}
+              {bMiss.length > 0 && <div className="alert err">أكمل بيانات تسجيل المحترف: {bMiss.join("، ")}</div>}
+              {cReq && !x.contract && !running && <div className="alert err">أدخل بيانات العقد على نموذج العقد الإلكتروني (لاعب محترف/تحت العقد).</div>}
               {r.originResponse === "PENDING" && <div className="alert info">سيُطلب رأي النادي السابق تلقائيًا بعد الإرسال.</div>}
               {u.can("club.submit") ? (
                 <form action={submitRequest}><input type="hidden" name="id" value={r.id} />

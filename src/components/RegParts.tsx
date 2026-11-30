@@ -3,6 +3,7 @@ import { REG_STATUS, REG_TYPE, DOC_STATUS, ORIGIN, PRO_LEVEL, POSITION, PLAYER_S
 import { fmtDate, fmtDateTime, ageOn, today } from "@/lib/util";
 import { fileUrl } from "@/lib/storage";
 import { Badge } from "./ui";
+import { REG_TERM, REG_BASIS, FEE_PAYMENT } from "@/lib/regbasis";
 
 export function RegSummary({ x }: { x: RegFull }) {
   const { r, p } = x;
@@ -16,6 +17,7 @@ export function RegSummary({ x }: { x: RegFull }) {
           <div className="tag-list" style={{ margin: ".5rem 0" }}>
             <Badge v={REG_STATUS[r.status]} />
             <span className="b b-indigo">{REG_TYPE[r.type]}</span>
+            {r.regBasis && <span className="b b-amber" title="أساس تسجيل المحترف">{REG_TERM[r.regTerm ?? ""]} — {REG_BASIS[r.regBasis]}</span>}
             {r.originResponse !== "NOT_REQUIRED" && <Badge v={ORIGIN[r.originResponse]} />}
             {p.isForeign && <span className="b b-purple">أجنبي</span>}
             {p.status !== "ACTIVE" && <Badge v={PLAYER_STATUS[p.status]} />}
@@ -40,6 +42,32 @@ export function RegSummary({ x }: { x: RegFull }) {
       {r.originReason && <div className="alert info mt"><strong>رد النادي السابق:</strong> {r.originReason}</div>}
       {x.susp.map((s) => <div key={s.id} className="alert err mt">⛔ {s.kind === "ADMIN" ? `إيقاف إداري${s.endDate ? " حتى " + fmtDate(s.endDate) : ""}` : `إيقاف ${(s.matchesTotal ?? 0) - s.matchesServed} مباراة`}: {s.reason}</div>)}
     </div>
+  );
+}
+
+const money = (v: string | null) => (v == null ? "—" : `${Number(v).toLocaleString("en-US", { minimumFractionDigits: 2 })} د.ل`);
+
+/** أساس تسجيل المحترف وبيانات الانتقال/الإعارة (للنادي بعد الإرسال وللجنة القيد) */
+export function BasisSummary({ x }: { x: RegFull }) {
+  const { r } = x;
+  if (!r.regTerm) return <p className="muted" style={{ margin: 0 }}>لم تُحدد حالة التسجيل وأساسه</p>;
+  const from = x.fromClub ?? r.prevClubName;
+  return (
+    <dl className="dl">
+      <dt>حالة التسجيل</dt><dd><strong>{REG_TERM[r.regTerm]}</strong></dd>
+      <dt>الأساس</dt><dd>{r.regBasis ? REG_BASIS[r.regBasis] : "—"}</dd>
+      {r.regBasis === "TRIPARTITE" && <>
+        <dt>النادي السابق</dt><dd>{from ?? "—"}</dd>
+        <dt>رسوم الانتقال</dt><dd>{money(r.transferFee)}</dd>
+        <dt>السداد</dt><dd>{r.feePayment ? FEE_PAYMENT[r.feePayment] : "—"} — {fmtDate(r.feeDueDate)}</dd>
+        <dt>المساهمة التضامنية (5%)</dt><dd>{money(r.solidarityFee)}</dd>
+      </>}
+      {r.regBasis === "LOAN" && <>
+        <dt>النادي المعار منه</dt><dd>{from ?? "—"}</dd>
+        <dt>مدة الإعارة</dt><dd>{fmtDate(r.loanStartDate)} ← {fmtDate(r.loanEndDate)}</dd>
+        <dt>رسوم الإعارة</dt><dd>{r.loanFree ? "بدون قيمة" : <>{money(r.loanFee)} — السداد {fmtDate(r.feeDueDate)}</>}</dd>
+      </>}
+    </dl>
   );
 }
 

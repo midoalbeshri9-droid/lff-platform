@@ -8,7 +8,7 @@ type P = Partial<{
 }>;
 
 /** حقول بيانات اللاعب — limited: النادي يعدّل بيانات الاتصال والمركز فقط بعد أول اعتماد */
-export function PlayerFields({ p = {}, limited = false, photoRequired = false, federation = false, medical }: { p?: P; limited?: boolean; photoRequired?: boolean; federation?: boolean; medical?: { months: number; expiry: string | null; expired: boolean } }) {
+export function PlayerFields({ p = {}, limited = false, photoRequired = false, federation = false, medical, hideLevel = false }: { p?: P; limited?: boolean; photoRequired?: boolean; federation?: boolean; medical?: { months: number; expiry: string | null; expired: boolean }; hideLevel?: boolean }) {
   const dis = limited ? { disabled: true } : {};
   return (
     <>
@@ -28,7 +28,7 @@ export function PlayerFields({ p = {}, limited = false, photoRequired = false, f
         <label className="check"><input type="checkbox" name="isForeign" defaultChecked={p.isForeign} {...dis} /> نعم — يُحتسب ضمن حصة الأجانب</label>
       </Field>
       <Field label="المركز"><select name="position" defaultValue={p.position ?? "UNKNOWN"}><Options map={POSITION} /></select></Field>
-      <Field label="صفة اللاعب"><select name="professionalLevel" defaultValue={p.professionalLevel ?? "AMATEUR"}><Options map={PRO_LEVEL} /></select></Field>
+      {!hideLevel && <Field label="صفة اللاعب"><select name="professionalLevel" defaultValue={p.professionalLevel ?? "AMATEUR"}><Options map={PRO_LEVEL} /></select></Field>}
       <Field label="الهاتف"><input type="text" name="phone" dir="ltr" defaultValue={p.phone ?? ""} /></Field>
       <Field label="المدينة"><input type="text" name="city" defaultValue={p.city ?? ""} /></Field>
       {medical && <Field label="تاريخ آخر كشف طبي" hint={p.medicalExamDate ? `صالح ${medical.months} شهرًا — ${medical.expired ? "⛔ منتهٍ منذ" : "ينتهي في"} ${medical.expiry}` : `صلاحيته ${medical.months} شهرًا من تاريخه`}>

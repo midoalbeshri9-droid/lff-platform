@@ -4,6 +4,8 @@ import { seasons, registrationWindows, ageCategories, documentTypes, clubs, sett
 import { scopeOf } from "@/lib/scope";
 import { requireUser } from "@/lib/auth";
 import { REG_TYPE } from "@/lib/labels";
+import { REG_BASIS } from "@/lib/regbasis";
+const BASIS_REQ = Object.fromEntries(Object.entries(REG_BASIS).filter(([k]) => k !== "LOAN")); // الإعارة لها رمز نوع الطلب نفسه
 import { fmtDate, today } from "@/lib/util";
 import { PageHead, Flash, Field, type SP } from "@/components/ui";
 import { Submit } from "@/components/Client";
@@ -47,7 +49,7 @@ export default async function RegSettings({ searchParams }: { searchParams: SP }
   );
   const docForm = (d: (typeof dts)[number] | null, scope: "PLAYER" | "STAFF") => (
     <details key={`${scope}-${d?.id ?? "new"}`} className="box">
-      <summary>{d ? <>{d.name} {!d.isActive && <span className="b b-gray">معطّل</span>} <small className="muted">— {d.requiredFor.map((x) => (scope === "STAFF" ? STAFF_REQ[x] : REG_TYPE[x])).join("، ") || "اختياري"}</small></> : scope === "STAFF" ? "+ مستند جديد للمدربين/الإداريين" : "+ نوع مستند جديد"}</summary>
+      <summary>{d ? <>{d.name} {!d.isActive && <span className="b b-gray">معطّل</span>} <small className="muted">— {d.requiredFor.map((x) => (scope === "STAFF" ? STAFF_REQ[x] : REG_TYPE[x] ?? REG_BASIS[x])).join("، ") || "اختياري"}</small></> : scope === "STAFF" ? "+ مستند جديد للمدربين/الإداريين" : "+ نوع مستند جديد"}</summary>
       <form action={saveDocType} className="stack mt">
         {d && <input type="hidden" name="id" value={d.id} />}
         <input type="hidden" name="scope" value={scope} />
@@ -55,6 +57,8 @@ export default async function RegSettings({ searchParams }: { searchParams: SP }
           <input type="number" name="sortOrder" defaultValue={d?.sortOrder ?? 0} style={{ width: 80 }} title="الترتيب" /></div>
         <div className="chk-grid">
           {Object.entries(scope === "STAFF" ? STAFF_REQ : REG_TYPE).map(([k, v]) => <label key={k} className="check"><input type="checkbox" name="requiredFor" value={k} defaultChecked={d?.requiredFor.includes(k)} /> إلزامي في: {v}</label>)}
+          {scope !== "STAFF" && <div className="full muted" style={{ fontSize: ".82rem", marginTop: ".3rem" }}>إلزامي حسب أساس تسجيل المحترف:</div>}
+          {scope !== "STAFF" && Object.entries(BASIS_REQ).map(([k, v]) => <label key={k} className="check"><input type="checkbox" name="requiredFor" value={k} defaultChecked={d?.requiredFor.includes(k)} /> {v}</label>)}
           <label className="check"><input type="checkbox" name="onlyProfessional" defaultChecked={d?.onlyProfessional} /> {scope === "STAFF" ? "للمدرب المحترف فقط" : "للمحترف/تحت العقد فقط"}</label>
           {scope === "PLAYER" && <label className="check"><input type="checkbox" name="onlyMinor" defaultChecked={d?.onlyMinor} /> لمن هم دون 18 فقط</label>}
           <label className="check"><input type="checkbox" name="onlyForeign" defaultChecked={d?.onlyForeign} /> للأجانب فقط</label>
