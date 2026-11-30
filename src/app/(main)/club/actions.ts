@@ -109,6 +109,10 @@ export async function createPlayerAndRequest(f: FormData) {
     const season = await getCurrentSeason();
     if (!season) throw new UserError("لا يوجد موسم حالي — تواصل مع لجنة القيد");
     const p = playerFields(f);
+    // التسجيل الجديد بجواز السفر (قرار لجنة القيد) — الرقم الوطني اختياري
+    if (!p.passportNo) throw new UserError("رقم جواز السفر مطلوب للتسجيل الجديد");
+    const [exP] = await db.select({ id: players.id }).from(players).where(eq(players.passportNo, p.passportNo));
+    if (exP) throw new UserError("رقم الجواز مسجل مسبقًا للاعب آخر — ابحث عنه وأنشئ طلب انتقال أو تجديد");
     if (p.nationalId) {
       const [ex] = await db.select({ id: players.id }).from(players).where(eq(players.nationalId, p.nationalId));
       if (ex) throw new UserError("هذا الرقم الوطني مسجل مسبقًا — ابحث عنه وأنشئ طلب انتقال أو تجديد");

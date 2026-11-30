@@ -8,16 +8,17 @@ type P = Partial<{
 }>;
 
 /** حقول بيانات اللاعب — limited: النادي يعدّل بيانات الاتصال والمركز فقط بعد أول اعتماد */
-export function PlayerFields({ p = {}, limited = false, photoRequired = false, federation = false, medical, hideLevel = false }: { p?: P; limited?: boolean; photoRequired?: boolean; federation?: boolean; medical?: { months: number; expiry: string | null; expired: boolean }; hideLevel?: boolean }) {
+export function PlayerFields({ p = {}, limited = false, photoRequired = false, federation = false, medical, hideLevel = false, passportFirst = false }: { p?: P; limited?: boolean; photoRequired?: boolean; federation?: boolean; medical?: { months: number; expiry: string | null; expired: boolean }; hideLevel?: boolean; passportFirst?: boolean }) {
   const dis = limited ? { disabled: true } : {};
   return (
     <>
       <Field label="الاسم الرباعي (بالعربية) *"><input type="text" name="fullName" defaultValue={p.fullName ?? ""} required {...dis} /></Field>
       <Field label="الاسم بالإنجليزية (كما في الجواز)"><input type="text" name="fullNameEn" dir="ltr" defaultValue={p.fullNameEn ?? ""} {...dis} /></Field>
       <Field label="اسم الأم"><input type="text" name="motherName" defaultValue={p.motherName ?? ""} {...dis} /></Field>
-      <Field label="الرقم الوطني" hint="12 رقمًا — إلزامي لليبيين"><input type="text" name="nationalId" dir="ltr" inputMode="numeric" maxLength={12} defaultValue={p.nationalId ?? ""} {...dis} /></Field>
+      {passportFirst && <Field label="رقم جواز السفر *" hint="التسجيل الجديد يكون بجواز السفر"><input type="text" name="passportNo" dir="ltr" defaultValue={p.passportNo ?? ""} required {...dis} /></Field>}
+      <Field label={passportFirst ? "الرقم الوطني (اختياري)" : "الرقم الوطني"} hint={passportFirst ? "12 رقمًا إن وُجد" : "12 رقمًا — إلزامي لليبيين"}><input type="text" name="nationalId" dir="ltr" inputMode="numeric" maxLength={12} defaultValue={p.nationalId ?? ""} {...dis} /></Field>
       {federation && <Field label="رقم البطاقة (الاتحاد)"><input type="text" name="cardNo" dir="ltr" defaultValue={p.cardNo ?? ""} /></Field>}
-      <Field label="رقم جواز السفر"><input type="text" name="passportNo" dir="ltr" defaultValue={p.passportNo ?? ""} {...dis} /></Field>
+      {!passportFirst && <Field label="رقم جواز السفر"><input type="text" name="passportNo" dir="ltr" defaultValue={p.passportNo ?? ""} {...dis} /></Field>}
       <Field label="تاريخ الميلاد *"><input type="date" name="dateOfBirth" defaultValue={p.dateOfBirth ?? ""} required {...dis} /></Field>
       <Field label="مكان الميلاد"><input type="text" name="placeOfBirth" defaultValue={p.placeOfBirth ?? ""} {...dis} /></Field>
       <Field label="الجنس">

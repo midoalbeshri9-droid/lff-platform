@@ -188,6 +188,16 @@ export async function migrate() {
   if ((ac as { rowCount?: number }).rowCount) console.log("✓ تحويل «هاوٍ تحت العقد»:", (ac as { rowCount?: number }).rowCount);
   await db.execute(sql`update registrations set level = 'AMATEUR' where level = 'AMATEUR_CONTRACT'`);
   await db.execute(sql`update passport_records set level = 'AMATEUR' where level = 'AMATEUR_CONTRACT'`);
+  // 24) التسجيل الجديد بجواز السفر (اجتماع لجنة القيد): الجواز إلزامي في القيد الجديد لكل اللاعبين، وصورة الهوية الوطنية اختيارية فيه — مرة واحدة
+  const [mp] = await db.select().from(s.settings).where(eq(s.settings.key, "mig_passport_new"));
+  if (!mp) {
+    // مستند جديد للقيد الجديد لكل اللاعبين؛ ويبقى «جواز السفر» للأجانب في الانتقال والإعارة كما هو (بلا تكرار في القيد الجديد)
+    await db.insert(s.documentTypes).values({ name: "صورة جواز السفر (التسجيل الجديد)", requiredFor: ["NEW"], sortOrder: 0 }).onConflictDoNothing();
+    await db.execute(sql`update document_types set required_for = array_remove(required_for, 'NEW') where name = 'جواز السفر' and scope = 'PLAYER'`);
+    await db.execute(sql`update document_types set required_for = array_remove(required_for, 'NEW') where name = 'صورة الهوية / الرقم الوطني' and scope = 'PLAYER'`);
+    await db.insert(s.settings).values({ key: "mig_passport_new", value: "1" });
+    console.log("✓ مستندات القيد الجديد: الجواز إلزامي والهوية الوطنية اختيارية");
+  }
   console.log("✓ اكتمل ترحيل البيانات");
 }
 

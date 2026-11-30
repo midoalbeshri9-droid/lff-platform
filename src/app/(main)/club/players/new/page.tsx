@@ -15,7 +15,7 @@ import { createPlayerAndRequest, requestExisting } from "../../actions";
 
 type Mode = "new" | "transfer" | "return" | "any";
 const HEAD: Record<Mode, { title: string; hint: string; crumb: [string, string] }> = {
-  new: { title: "➕ تسجيل لاعب جديد", hint: "للاعب لم يُسجَّل في المنظومة من قبل لدى أي نادٍ. ابحث برقمه الوطني أو جوازه أولًا للتأكد.", crumb: ["طلبات التسجيل الجديد", "/club/requests?kind=new"] },
+  new: { title: "➕ تسجيل لاعب جديد", hint: "للاعب لم يُسجَّل في المنظومة من قبل لدى أي نادٍ. ابحث برقم جواز سفره أولًا للتأكد — التسجيل الجديد يكون بجواز السفر.", crumb: ["طلبات التسجيل الجديد", "/club/requests?kind=new"] },
   transfer: { title: "⇄ ضم لاعب من نادٍ آخر", hint: "انتقال نهائي أو إعارة للاعب مقيّد لدى نادٍ آخر. يُبلَّغ ناديه ويُطلب رأيه قبل اعتماد اللجنة.", crumb: ["طلبات الانتقال والإعارة", "/club/requests?kind=transfer"] },
   return: { title: "↩ عودة لاعب من إعارة", hint: "لاعب ناديكم المُعار حاليًا لنادٍ آخر ويعود إليكم.", crumb: ["طلبات الانتقال والإعارة", "/club/requests?kind=transfer"] },
   any: { title: "إضافة لاعب / طلب قيد", hint: "ابحث بالرقم الوطني أو رقم الجواز. إذا كان اللاعب مسجلًا ستُنشئ طلب تجديد أو انتقال أو إعارة بدل تسجيله من جديد.", crumb: ["لاعبو النادي", "/club/players"] },
@@ -82,7 +82,7 @@ export default async function NewPlayer({ searchParams }: { searchParams: SP }) 
           <h2>1) ابحث عن اللاعب</h2>
           <form className="filters" style={{ marginBottom: 0 }}>
             <input type="hidden" name="mode" value={mode === "any" ? "" : mode} />
-            <div className="field grow"><label>الرقم الوطني / الجواز</label><input type="search" name="q" dir="ltr" defaultValue={q} required /></div>
+            <div className="field grow"><label>رقم جواز السفر</label><input type="search" name="q" dir="ltr" defaultValue={q} required /></div>
             <button className="btn btn-primary">بحث</button>
           </form>
         </div>
@@ -138,7 +138,7 @@ export default async function NewPlayer({ searchParams }: { searchParams: SP }) 
         <div className="card">
           <h2>2) لاعب جديد — غير مسجل في المنظومة</h2>
           <form action={createPlayerAndRequest} className="form">
-            <PlayerFields p={{ nationalId: /^\d{12}$/.test(q!) ? q : null, passportNo: /^\d{12}$/.test(q!) ? null : q }} photoRequired hideLevel />
+            <PlayerFields p={{ nationalId: null, passportNo: q }} photoRequired hideLevel passportFirst />
             <RegBasisFields clubs={clubList} withLevel type="NEW" />
             <Field label="رقم القميص"><input type="number" name="shirtNumber" min={1} max={99} /></Field>
             <div className="full"><Submit>حفظ كمسودة والانتقال لرفع المستندات</Submit></div>
