@@ -228,6 +228,8 @@ export const registrations = pgTable("registrations", {
   originResponse: originResponseEnum("origin_response").notNull().default("NOT_REQUIRED"),
   originReason: text("origin_reason"),
   originRespondedAt: ts("origin_responded_at"),
+  originDeadline: ts("origin_deadline"), // آخر موعد لرد النادي السابق (افتراضيًا 48 ساعة من الإرسال، وتعدّله اللجنة)
+  originExpiredAt: ts("origin_expired_at"), // متى أُبلغت اللجنة بانتهاء المهلة دون رد
   loanEndDate: d("loan_end_date"),
   level: text("level"), // مستوى اللاعب لحظة الاعتماد (لجواز اللاعب)
   transferFee: numeric("transfer_fee", { precision: 14, scale: 2 }),

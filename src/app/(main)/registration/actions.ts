@@ -419,7 +419,7 @@ export async function saveRegSettings(f: FormData) {
       await db.insert(settings).values({ key: k, value: v }).onConflictDoUpdate({ target: settings.key, set: { value: v } });
     }
     // المهل والتحققات: 0 يعني إيقاف الميزة
-    for (const [k, max] of [["origin_deadline_days", 60], ["review_sla_days", 60], ["medical_valid_months", 60]] as const) {
+    for (const [k, max] of [["origin_deadline_hours", 720], ["review_sla_days", 60], ["medical_valid_months", 60]] as const) {
       if (!f.has(k)) continue;
       const n = int(f, k) ?? 0;
       if (n < 0 || n > max) throw new UserError("قيمة غير صحيحة في المهل");
@@ -635,5 +635,34 @@ export async function deletePlayerDoc(f: FormData) {
     await logEvent(db, d.d.registrationId, u.fullName, "حذف مستند من ملف اللاعب", d.d.originalName);
     await audit(u, "حذف مستند من ملف اللاعب", "Player", playerId, { file: d.d.originalName, key: d.d.fileKey });
     return "تم حذف المستند";
+  });
+}
+
+/** مهلة رد النادي السابق على طلب: تمديدها أو تحديدها من اللجنة، أو اعتبار عدم الرد عدم اعتراض بقرار اللجنة */
+export async function originAction(f: FormData) {
+  const u = await requireUser("reg.review");
+  const id = int(f, "id")!;
+  await attempt(`/registration/requests/${id}`, async () => {
+    if (!(await inScopeReg(u, id))) throw new UserError("غير مصرح");
+    const [r] = await db.select().from(registrations).where(eq(registrations.id, id));
+    if (!r || r.originResponse !== "PENDING") throw new UserError("لا يوجد طلب رأي معلّق لدى النادي السابق");
+    const [p] = await db.select({ n: players.fullName }).from(players).where(eq(players.id, r.playerId));
+    if (str(f, "op") === "noresponse") {
+      const why = str(f, "reason") ?? "انتهت المهلة دون رد";
+      await db.update(registrations).set({ originResponse: "AGREED", originReason: `قرار اللجنة: ${why} (لم يرد النادي السابق)`, originRespondedAt: new Date(), updatedAt: new Date() }).where(eq(registrations.id, id));
+      await logEvent(db, id, u.fullName, "اعتبار عدم رد النادي السابق عدم اعتراض (قرار اللجنة)", why);
+      if (r.fromClubId) await notifyClub(r.fromClubId, "قرار لجنة القيد في طلب انتقال", `${p.n}: لم تردوا خلال المهلة واعتبرت اللجنة ذلك عدم اعتراض`, "/club/origin");
+      await audit(u, "اعتبار عدم الرد عدم اعتراض", "Registration", id, why);
+      return "سُجّل قرار اللجنة — يمكن الآن مراجعة الطلب واعتماده";
+    }
+    const until = str(f, "until");
+    const hours = int(f, "hours");
+    const due = until ? new Date(until + ":00+02:00") : hours ? new Date(Date.now() + hours * 3600e3) : null;
+    if (!due || Number.isNaN(due.getTime()) || due.getTime() <= Date.now()) throw new UserError("حدد موعدًا في المستقبل أو عدد ساعات");
+    const at = due.toLocaleString("en-GB", { timeZone: "Africa/Tripoli" });
+    await db.update(registrations).set({ originDeadline: due, originExpiredAt: null, updatedAt: new Date() }).where(eq(registrations.id, id));
+    await logEvent(db, id, u.fullName, "تحديد مهلة رد النادي السابق", `حتى ${at}`);
+    if (r.fromClubId) await notifyClub(r.fromClubId, "مهلة الرد على طلب انتقال", `${p.n}: حددت لجنة القيد آخر موعد للرد ${at}`, "/club/origin");
+    return "تم تحديد المهلة وإبلاغ النادي السابق";
   });
 }

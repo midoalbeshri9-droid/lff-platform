@@ -211,6 +211,24 @@ export function needsContract(level: string) {
 export function contractRequired(level: string) {
   return needsContract(level);
 }
+/** مهلة رد النادي السابق بالساعات (إعداد لجنة القيد، افتراضيًا 48) — 0 لإيقاف المهلة */
+export async function originHours() {
+  const n = Number(await getSetting("origin_deadline_hours", "48"));
+  return Number.isFinite(n) && n >= 0 ? n : 48;
+}
+/** آخر موعد لرد النادي السابق على طلب */
+export function originDue(r: { originDeadline: Date | null; submittedAt: Date | null }, hours: number) {
+  if (r.originDeadline) return new Date(r.originDeadline);
+  return r.submittedAt && hours > 0 ? new Date(new Date(r.submittedAt).getTime() + hours * 3600e3) : null;
+}
+/** المتبقي بصيغة مقروءة: «يوم و5 ساعات» */
+export function leftText(due: Date) {
+  const ms = due.getTime() - Date.now();
+  if (ms <= 0) return null;
+  const h = Math.floor(ms / 3600e3), m = Math.ceil((ms % 3600e3) / 60000);
+  return h >= 24 ? `${Math.floor(h / 24)} يوم${h % 24 ? ` و${h % 24} ساعة` : ""}` : h ? `${h} ساعة${m && h < 6 ? ` و${m} دقيقة` : ""}` : `${m} دقيقة`;
+}
+
 /** هل الطلب إعارة (فعقده عقد إعارة) */
 export const isLoanReg = (r: { type: string; regBasis?: string | null }) => r.type === "LOAN" || r.regBasis === "LOAN";
 

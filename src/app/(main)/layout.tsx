@@ -9,7 +9,7 @@ import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { scopeOf, regIn, clubIn, compIn } from "@/lib/scope";
 import { ROLE_LABEL, ROLE_COMMITTEE } from "@/lib/labels";
 import { today } from "@/lib/util";
-import { maybeRunRegJobs } from "@/lib/regjobs";
+import { maybeRunRegJobs, maybeRunOriginJob } from "@/lib/regjobs";
 import { NavMenu, type NavItem } from "@/components/Client";
 
 async function count(q: Promise<{ n: number }[]>) {
@@ -221,6 +221,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
   const u = await getCurrentUser();
   // المهام الدورية للجنة القيد (المهل، الإعارات، التذكيرات، الكشف الطبي) — مرة كل ساعة عند دخول موظف اللجنة
   if (u && (u.role === "REG_HEAD" || u.role === "REG_STAFF" || u.role === "ADMIN")) await maybeRunRegJobs();
+  if (u) await maybeRunOriginJob();
   if (!u) redirect("/login");
   const path = (await headers()).get("x-path") ?? "";
   if (u.mustChangePassword && !path.startsWith("/profile")) redirect("/profile?mustchange=1");

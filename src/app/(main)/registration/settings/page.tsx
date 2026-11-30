@@ -30,7 +30,7 @@ export default async function RegSettings({ searchParams }: { searchParams: SP }
     db.select().from(documentTypes).orderBy(documentTypes.sortOrder),
     db.select({ id: clubs.id, name: clubs.name }).from(clubs).where(sc ? inArray(clubs.id, ids) : undefined).orderBy(clubs.name),
     db.select().from(settings).where(eq(settings.key, "require_origin_consent")),
-    db.select().from(settings).where(inArray(settings.key, ["origin_deadline_days", "review_sla_days", "medical_valid_months", "nid_check"])),
+    db.select().from(settings).where(inArray(settings.key, ["origin_deadline_hours", "review_sla_days", "medical_valid_months", "nid_check"])),
   ]);
   const xs = (k: string, d: string) => extra.find((e) => e.key === k)?.value ?? d;
   const t = today();
@@ -157,7 +157,7 @@ export default async function RegSettings({ searchParams }: { searchParams: SP }
           <form action={saveRegSettings} className="stack">
             <label className="check"><input type="checkbox" name="require_origin_consent" defaultChecked={(origin[0]?.value ?? "1") === "1"} /> طلب رأي النادي السابق في الانتقال والإعارة</label>
             <div className="form f3" style={{ marginTop: ".4rem" }}>
-              <Field label="مهلة رد النادي السابق (أيام)" hint="بعدها يُعتبر عدم الرد «عدم اعتراض» — 0 للإيقاف"><input type="number" name="origin_deadline_days" min={0} max={60} defaultValue={xs("origin_deadline_days", "7")} /></Field>
+              <Field label="مهلة رد النادي السابق (ساعات)" hint="افتراضيًا 48 ساعة — بانتهائها دون رد يصل إشعار للجنة لتقرر (ويمكن تعديل المهلة لكل طلب) — 0 للإيقاف"><input type="number" name="origin_deadline_hours" min={0} max={720} defaultValue={xs("origin_deadline_hours", "48")} /></Field>
               <Field label="تنبيه الطلبات المتأخرة لدى اللجنة (أيام)" hint="0 للإيقاف"><input type="number" name="review_sla_days" min={0} max={60} defaultValue={xs("review_sla_days", "3")} /></Field>
               <Field label="صلاحية الكشف الطبي (أشهر)"><input type="number" name="medical_valid_months" min={1} max={60} defaultValue={xs("medical_valid_months", "12")} /></Field>
               <Field label="التحقق من الرقم الوطني (الجنس وسنة الميلاد)" hint={<a href="/registration/nid-check">فحص البيانات الحالية ←</a>}>

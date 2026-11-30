@@ -10,7 +10,7 @@ import { requireClubUser } from "@/lib/auth";
 import { audit, notifyRoles, notifyClub, notifyStaff } from "@/lib/audit";
 import {
   getCurrentSeason, openWindow, categoryFor, findDuplicates, activeRegistration, lastApproved, logEvent, missingDocs, getSetting,
-  assertForeignQuota, assertPlayerCap, assertNotSuspended, contractRequired, isLoanReg, photoDuplicates,
+  assertForeignQuota, assertPlayerCap, assertNotSuspended, contractRequired, isLoanReg, originHours, photoDuplicates,
 } from "@/lib/registration";
 import { clubBlockReason } from "@/lib/finance";
 import { missingForSubmit, runningContract, syncContractKind } from "@/lib/contracts";
@@ -320,13 +320,16 @@ export async function submitRequest(f: FormData) {
       }
     }
     await assertForeignQuota(id);
+    const oHours = await originHours();
     await db.transaction(async (tx) => {
-      await tx.update(registrations).set({ status: "SUBMITTED", submittedAt: new Date(), submittedBy: u.fullName, updatedAt: new Date() }).where(eq(registrations.id, id));
+      await tx.update(registrations).set({ status: "SUBMITTED", submittedAt: new Date(), submittedBy: u.fullName, updatedAt: new Date(),
+        // مهلة رد النادي السابق تبدأ من أول إرسال (48 ساعة افتراضيًا)
+        ...(r.originResponse === "PENDING" && !r.originDeadline && oHours > 0 ? { originDeadline: new Date(Date.now() + oHours * 3600e3) } : {}) }).where(eq(registrations.id, id));
       if (contractId) await tx.update(contracts).set({ status: "SUBMITTED", submittedAt: new Date(), updatedAt: new Date() }).where(eq(contracts.id, contractId));
       await logEvent(tx, id, u.fullName, r.status === "NEEDS_CORRECTION" ? "إعادة إرسال بعد الاستكمال" : "إرسال إلى لجنة القيد", w.label);
       await notifyStaff([...REG_ROLES], `طلب قيد جديد — ${u.clubName}`, p.fullName, `/registration/requests/${id}`, { clubId: u.clubId }, tx);
       if (r.originResponse === "PENDING" && r.fromClubId)
-        await notifyClub(r.fromClubId, "طلب انتقال أحد لاعبيكم", `${p.fullName} — إلى ${u.clubName}`, "/club/origin", tx);
+        await notifyClub(r.fromClubId, "طلب انتقال أحد لاعبيكم — الرد مطلوب", `${p.fullName} — إلى ${u.clubName}${!r.originDeadline && oHours > 0 ? ` — مهلة الرد ${oHours} ساعة` : ""}`, "/club/origin", tx);
       await audit(u, "إرسال طلب", "Registration", id, null, tx);
     });
     return "تم إرسال الطلب إلى لجنة القيد";

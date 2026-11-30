@@ -13,7 +13,8 @@ import { PageHead, Flash, Badge, Field, type SP } from "@/components/ui";
 import { Submit } from "@/components/Client";
 import { RegSummary, Timeline, DocStatusBadge, docMissing, BasisSummary } from "@/components/RegParts";
 import { needsBasis, basisMissing } from "@/lib/regbasis";
-import { reviewDoc, approveAllDocs, decide, updateRegistrationMeta, endRegistration } from "../../actions";
+import { reviewDoc, approveAllDocs, decide, updateRegistrationMeta, endRegistration, originAction } from "../../actions";
+import { originHours, originDue, leftText } from "@/lib/registration";
 import { ContractBrief } from "@/components/EContract";
 
 export default async function Review({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
@@ -21,6 +22,7 @@ export default async function Review({ params, searchParams }: { params: Promise
   const id = Number((await params).id);
   const sp = await searchParams;
   const x = await loadRegistration(id);
+  const oHours = await originHours();
   if (!x) notFound();
   guardPage(await inScopeReg(u, id));
   const { r, p } = x;
@@ -44,6 +46,33 @@ export default async function Review({ params, searchParams }: { params: Promise
       <div className="grid g-side">
         <div>
           <RegSummary x={x} />
+          {x.r.originResponse === "PENDING" && (() => {
+            const due = x.r.status === "SUBMITTED" ? originDue(x.r, oHours) : null; const lt = due ? leftText(due) : null;
+            return (
+              <div className="card" style={{ borderInlineStart: `4px solid ${due && !lt ? "var(--red)" : "var(--lff-gold)"}` }}>
+                <div className="card-head"><h2>⏳ رد النادي السابق ({x.fromClub ?? "—"})</h2>
+                  {due ? (lt ? <span className="b b-amber">متبقٍ {lt}</span> : <span className="b b-red">انتهت المهلة دون رد</span>) : <span className="b b-gray">لم يُرسل الطلب بعد</span>}</div>
+                {due && <p style={{ marginTop: 0 }}>آخر موعد للرد: <strong>{fmtDateTime(due)}</strong>{!lt && " — القرار للجنة: مدّد المهلة، أو اعتبر عدم الرد عدم اعتراض، أو ارفض الطلب."}</p>}
+                {u.can("reg.review") && x.r.status === "SUBMITTED" && (
+                  <div className="grid g2">
+                    <form action={originAction} className="row" style={{ alignItems: "end" }}>
+                      <input type="hidden" name="id" value={x.r.id} /><input type="hidden" name="op" value="deadline" />
+                      <div className="field"><label>مهلة جديدة (ساعات من الآن)</label><input type="number" name="hours" min={1} max={720} placeholder="48" style={{ width: 110 }} /></div>
+                      <div className="field"><label>أو حتى</label><input type="datetime-local" name="until" /></div>
+                      <Submit className="btn btn-light">تحديد المهلة</Submit>
+                    </form>
+                    {due && !lt && (
+                      <form action={originAction} className="row" style={{ alignItems: "end" }}>
+                        <input type="hidden" name="id" value={x.r.id} /><input type="hidden" name="op" value="noresponse" />
+                        <div className="field grow"><label>ملاحظة القرار</label><input type="text" name="reason" placeholder="انتهت المهلة دون رد" /></div>
+                        <Submit className="btn btn-primary" confirm="اعتبار عدم رد النادي السابق عدم اعتراض؟">اعتبار عدم الرد عدم اعتراض</Submit>
+                      </form>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
           {(x.r.regTerm || needsBasis(x.p.professionalLevel, x.r.type)) && (
             <div className="card"><div className="card-head"><h2>بيانات تسجيل المحترف</h2>
               {needsBasis(x.p.professionalLevel, x.r.type) && (basisMissing(x.r).length ? <span className="b b-red">ناقصة: {basisMissing(x.r).join("، ")}</span> : <span className="b b-green">مكتملة ✓</span>)}</div>

@@ -1,10 +1,10 @@
 import "server-only";
-import { and, eq, inArray, lt, isNotNull, gt, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, isNotNull, isNull, gt, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { registrations, players, clubs, settings } from "@/db/schema";
 import { notifyClub, notifyStaff } from "./audit";
-import { getSetting, getCurrentSeason, categoryFor, logEvent, openWindow } from "./registration";
+import { getSetting, getCurrentSeason, categoryFor, logEvent, openWindow, originHours, originDue } from "./registration";
 import { medicalMonths, medicalExpiry } from "./regchecks";
 import { today } from "./util";
 
@@ -13,24 +13,29 @@ const SYS = "المنظومة (تلقائي)";
 const num = async (k: string, d: number) => { const n = Number(await getSetting(k, String(d))); return Number.isFinite(n) && n >= 0 ? n : d; };
 const setSetting = (key: string, value: string) => db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
 
-/** 2) مهلة رد النادي السابق: بعد انقضائها يُعتبر الصمت «عدم اعتراض» */
+/**
+ * 2) مهلة رد النادي السابق (48 ساعة افتراضيًا أو ما تحدده اللجنة): بانقضائها دون رد تُبلَّغ لجنة القيد لتقرر —
+ * لا يُعتبر الصمت موافقة تلقائيًا (لائحة أوضاع اللاعبين)
+ */
 export async function originDeadlineJob() {
-  const days = await num("origin_deadline_days", 7);
-  if (!days) return 0;
+  const hours = await originHours();
   const from = alias(clubs, "from_club");
   const rows = await db.select({ r: registrations, name: players.fullName, toName: clubs.name, fromName: from.name }).from(registrations)
     .innerJoin(players, eq(players.id, registrations.playerId)).innerJoin(clubs, eq(clubs.id, registrations.clubId)).leftJoin(from, eq(from.id, registrations.fromClubId))
-    .where(and(eq(registrations.originResponse, "PENDING"), inArray(registrations.status, ["SUBMITTED", "NEEDS_CORRECTION"]), lt(registrations.submittedAt, new Date(Date.now() - days * DAY))));
+    .where(and(eq(registrations.originResponse, "PENDING"), eq(registrations.status, "SUBMITTED"), isNull(registrations.originExpiredAt)));
+  let n = 0;
   for (const x of rows) {
+    const due = originDue(x.r, hours);
+    if (!due || due.getTime() > Date.now()) continue;
+    n++;
     await db.transaction(async (tx) => {
-      const note = `لم يرد النادي السابق خلال المهلة (${days} أيام) — اعتُبر عدم اعتراض`;
-      await tx.update(registrations).set({ originResponse: "AGREED", originReason: note, originRespondedAt: new Date(), updatedAt: new Date() }).where(eq(registrations.id, x.r.id));
-      await logEvent(tx, x.r.id, SYS, "انقضاء مهلة رد النادي السابق", note);
-      if (x.r.fromClubId) await notifyClub(x.r.fromClubId, "انقضت مهلة الرد على طلب انتقال", `${x.name} — إلى ${x.toName}: اعتُبر عدم اعتراض لعدم الرد خلال ${days} أيام`, "/club/origin", tx);
-      await notifyClub(x.r.clubId, "تجاوز رد النادي السابق", `${x.name}: لم يرد ${x.fromName ?? "النادي السابق"} خلال المهلة فاعتُبر عدم اعتراض`, `/club/registrations/${x.r.id}`, tx);
+      await tx.update(registrations).set({ originExpiredAt: new Date(), updatedAt: new Date() }).where(eq(registrations.id, x.r.id));
+      await logEvent(tx, x.r.id, SYS, "انتهاء مهلة رد النادي السابق", `لم يرد ${x.fromName ?? "النادي السابق"} حتى ${due.toLocaleString("en-GB", { timeZone: "Africa/Tripoli" })} — بانتظار قرار اللجنة`);
+      await notifyStaff(["REG_HEAD", "REG_STAFF"], "⏰ انتهت مهلة رد النادي السابق", `${x.name} — من ${x.fromName ?? "النادي السابق"} إلى ${x.toName}: لم يرد النادي خلال المهلة. القرار للجنة.`, `/registration/requests/${x.r.id}`, { clubId: x.r.clubId }, tx);
+      await notifyClub(x.r.clubId, "انتهت مهلة رد النادي السابق", `${x.name}: لم يرد ${x.fromName ?? "النادي السابق"} خلال المهلة — الطلب الآن لدى لجنة القيد للقرار`, `/club/registrations/${x.r.id}`, tx);
     });
   }
-  return rows.length;
+  return n;
 }
 
 /** 3) انتهاء الإعارة: إبلاغ الناديين وتجهيز طلب «عودة من إعارة» للنادي الأصلي */
@@ -119,6 +124,16 @@ export async function medicalJob() {
 }
 
 /** تشغيل المهام الدورية مرة كل ساعة على الأكثر (تُستدعى عند فتح موظف لجنة القيد للمنظومة) */
+/** فحص مهلة رد النادي السابق كل 10 دقائق عند استخدام أي مستخدم للمنظومة (المهلة بالساعات) */
+export async function maybeRunOriginJob() {
+  try {
+    const last = Number(await getSetting("originjob_last", "0"));
+    if (Date.now() - last < 600_000) return;
+    await setSetting("originjob_last", String(Date.now()));
+    await originDeadlineJob();
+  } catch (e) { console.error("originjob", e); }
+}
+
 export async function maybeRunRegJobs() {
   try {
     const last = Number(await getSetting("regjobs_last", "0"));
@@ -126,7 +141,7 @@ export async function maybeRunRegJobs() {
     await setSetting("regjobs_last", String(Date.now()));
     const day = today();
     const daily = (await getSetting("regjobs_day", "")) !== day;
-    for (const job of [originDeadlineJob, loanEndJob, correctionReminderJob, medicalJob]) {
+    for (const job of [loanEndJob, correctionReminderJob, medicalJob]) {
       try { await job(); } catch (e) { console.error("regjob", job.name, e); }
     }
     if (daily) { await setSetting("regjobs_day", day); try { await overdueReviewJob(); } catch (e) { console.error("regjob overdue", e); } }

@@ -17,7 +17,7 @@ import { BasisSummary } from "@/components/RegParts";
 import { needsBasis, basisMissing } from "@/lib/regbasis";
 import { ContractBrief } from "@/components/EContract";
 import { createContract } from "../../contracts/actions";
-import { contractRequired, getSetting } from "@/lib/registration";
+import { contractRequired, originHours, originDue, leftText } from "@/lib/registration";
 import { medicalMonths, medicalExpiry, freeShirt } from "@/lib/regchecks";
 import { today } from "@/lib/util";
 import { missingForSubmit, runningContract } from "@/lib/contracts";
@@ -39,13 +39,13 @@ export default async function ClubReg({ params, searchParams }: { params: Promis
   const mexp = medicalExpiry(p.medicalExamDate, months);
   const medical = { months, expiry: mexp, expired: !!mexp && mexp < today() };
   const free = editable && !r.shirtNumber ? await freeShirt(u.clubId, r.seasonId, r.categoryId, r.id) : null;
-  const oDays = Number(await getSetting("origin_deadline_days", "7"));
+  const oDue = r.originResponse === "PENDING" && r.status === "SUBMITTED" ? originDue(r, await originHours()) : null;
   const nb = needsBasis(p.professionalLevel, r.type);
   const bMiss = nb ? basisMissing(r) : [];
   const clubList = editable && nb ? await db.select({ id: clubs.id, name: clubs.name }).from(clubs).where(ne(clubs.id, u.clubId)).orderBy(asc(clubs.name)) : [];
   const fixedFrom = (r.type === "TRANSFER" || r.type === "LOAN") && r.originResponse !== "NOT_REQUIRED" ? x.fromClub : null;
   const cReq = contractRequired(p.professionalLevel);
-  const oLeft = r.originResponse === "PENDING" && r.submittedAt && oDays > 0 ? Math.max(0, Math.ceil((new Date(r.submittedAt).getTime() + oDays * 864e5 - Date.now()) / 864e5)) : null;
+  const oLeft = oDue ? leftText(oDue) : null;
 
   return (
     <>
@@ -54,7 +54,8 @@ export default async function ClubReg({ params, searchParams }: { params: Promis
       <div className="grid g-side">
         <div>
           <RegSummary x={x} />
-          {oLeft != null && <div className="alert info">⏳ بانتظار رد النادي السابق — إن لم يرد خلال {oLeft} يوم يُعتبر عدم اعتراض تلقائيًا</div>}
+          {oDue && (oLeft ? <div className="alert info">⏳ بانتظار رد النادي السابق — متبقٍ {oLeft} (حتى {fmtDateTime(oDue)})، وإن لم يرد تُبلَّغ لجنة القيد لتقرر</div>
+            : <div className="alert warn">⏰ انتهت مهلة رد النادي السابق دون رد — الطلب لدى لجنة القيد للقرار</div>)}
           {medical.expired && <div className="alert warn">🩺 الكشف الطبي للاعب منتهٍ منذ {mexp} — حدّث تاريخ الكشف بعد إجرائه</div>}
 
           {nb && (
