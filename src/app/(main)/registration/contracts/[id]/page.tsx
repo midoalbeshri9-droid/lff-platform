@@ -64,7 +64,7 @@ export default async function RegContract({ params, searchParams }: { params: Pr
           <form action={approveContract} className="card">
             <input type="hidden" name="id" value={c.id} />
             <h3>اعتماد العقد</h3>
-            <p className="muted">يُمنح العقد رقمًا تسلسليًا{c.currency === "LYD" && Number(c.totalValue) > 0 ? `، وتُسجَّل رسوم 3% (${money((Number(c.totalValue) * 0.03).toFixed(2))}) مطالبةً على النادي` : ""}، وتُربط مدته بقيد اللاعب.</p>
+            <p className="muted">يُمنح العقد رقمًا تسلسليًا{c.kind !== "LOAN" && c.currency === "LYD" && Number(c.totalValue) > 0 ? `، وتُسجَّل رسوم 3% (${money((Number(c.totalValue) * 0.03).toFixed(2))}) مطالبةً على النادي` : ""}، وتُربط مدته بقيد اللاعب.</p>
             {miss.length > 0 && <p className="danger-text">ناقص: {miss.join("، ")}</p>}
             <Submit className="btn btn-primary" confirm="اعتماد العقد؟">✔ اعتماد العقد</Submit>
           </form>

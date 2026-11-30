@@ -134,7 +134,7 @@ export default async function ClubContract({ params, searchParams }: { params: P
               <Field label="بدل السكن السنوي"><input type="number" step="0.01" min="0" name="housingAmount" defaultValue={c.housingAmount ?? ""} /><W k="housingAmount" /></Field>
               <Field label="بدل المواصلات"><input type="number" step="0.01" min="0" name="transportAmount" defaultValue={c.transportAmount ?? ""} /><W k="transportAmount" /></Field>
             </div>
-            <p className="muted" style={{ fontSize: ".85rem" }}>يتحمل اللاعب 3% من إجمالي قيمة العقد لصالح الاتحاد يستقطعها النادي، وتُسجَّل على النادي مطالبةً مالية عند الاعتماد.</p>
+            <p className="muted" style={{ fontSize: ".85rem" }}>{loan ? "عقد الإعارة معفى من رسوم 3% لصالح الاتحاد." : "يتحمل اللاعب 3% من إجمالي قيمة العقد لصالح الاتحاد يستقطعها النادي، وتُسجَّل على النادي مطالبةً مالية عند الاعتماد."}</p>
             <Field label="ملحق العقد — امتيازات أو شروط أخرى متفق عليها (المادتان 5/10 و12)" full><textarea name="otherBenefits" rows={3} defaultValue={c.otherBenefits ?? ""} /></Field>
           </fieldset>
           <Submit>💾 حفظ بيانات العقد</Submit>

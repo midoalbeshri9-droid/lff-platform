@@ -36,7 +36,7 @@ export function EContractSummary({ c, words, playerName, clubName }: { c: C; wor
         <Row k="الراتب الشهري" v={m(c.monthlySalary, "monthlySalary")} />
         <Row k="بدل السكن السنوي" v={m(c.housingAmount, "housingAmount")} />
         <Row k="بدل المواصلات" v={m(c.transportAmount, "transportAmount")} />
-        <Row k="رسوم الاتحاد 3%" v={Number(c.totalValue) > 0 ? `${money((Number(c.totalValue) * 0.03).toFixed(2))} ${cur(c.currency)}` : null} />
+        <Row k="رسوم الاتحاد 3%" v={c.kind === "LOAN" ? "معفى (عقد إعارة)" : Number(c.totalValue) > 0 ? `${money((Number(c.totalValue) * 0.03).toFixed(2))} ${cur(c.currency)}` : null} />
         {c.otherBenefits && <Row k="ملحق / امتيازات أخرى" v={<span style={{ whiteSpace: "pre-wrap" }}>{c.otherBenefits}</span>} />}
       </div>
     </div>

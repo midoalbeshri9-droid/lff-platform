@@ -85,11 +85,11 @@ export async function approveInTx(tx: Tx, contractId: number, by: string) {
     .onConflictDoUpdate({ target: counters.key, set: { value: sql`${counters.value} + 1` } }).returning();
   const number = `${String(row.value).padStart(4, "0")}/${year}`;
   let feeChargeId: number | null = null;
-  if (c.currency === "LYD" && Number(c.totalValue) > 0) {
+  if (c.kind !== "LOAN" && c.currency === "LYD" && Number(c.totalValue) > 0) { // عقد الإعارة معفى من رسوم 3% (قرار لجنة القيد)
     const [p] = await tx.select({ name: players.fullName }).from(players).where(eq(players.id, c.playerId));
     feeChargeId = await addCharge(tx, {
       clubId: c.clubId, category: "CONTRACT_FEE", amount: (Math.round(Number(c.totalValue) * FEE_RATE * 100) / 100).toFixed(2),
-      description: `رسوم اعتماد ${c.kind === "LOAN" ? "عقد إعارة" : "عقد محترف"} رقم ${number} — ${p.name} (3% من ${Number(c.totalValue).toLocaleString("en")} د.ل)`,
+      description: `رسوم اعتماد عقد محترف رقم ${number} — ${p.name} (3% من ${Number(c.totalValue).toLocaleString("en")} د.ل)`,
       refType: "contract", refId: c.id, createdBy: by,
     });
   }
