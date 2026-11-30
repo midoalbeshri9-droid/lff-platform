@@ -14,6 +14,7 @@ import { Submit } from "@/components/Client";
 import { PlayerFields } from "@/components/PlayerForm";
 import { medicalMonths, medicalExpiry, nidMismatch } from "@/lib/regchecks";
 import { PlayerFilesUploader } from "@/components/PlayerFilesUploader";
+import { requiredDocTypes } from "@/lib/registration";
 import { setFifaId } from "../../fifa-ids/actions";
 import { addPassportRecord, deletePassportRecord } from "../../passport-actions";
 import { playerPassport } from "@/lib/passport";
@@ -46,6 +47,10 @@ export default async function PlayerFile({ params, searchParams }: { params: Pro
     .innerJoin(seasons, eq(seasons.id, registrations.seasonId)).innerJoin(clubs, eq(clubs.id, registrations.clubId))
     .where(eq(registrations.playerId, id)).orderBy(desc(registrationDocuments.uploadedAt));
   const types = await db.select({ id: documentTypes.id, name: documentTypes.name }).from(documentTypes).where(and(eq(documentTypes.isActive, true), eq(documentTypes.scope, "PLAYER"))).orderBy(asc(documentTypes.sortOrder), asc(documentTypes.name));
+  // المستندات المطلوبة حسب آخر قيد للاعب (نوع الطلب وصفة اللاعب وأساس تسجيل المحترف)
+  const lastReg = regs.find((x) => !["CANCELLED", "REJECTED"].includes(x.r.status))?.r ?? regs[0]?.r;
+  const reqTypes = lastReg ? await requiredDocTypes(lastReg.type, p, lastReg.regBasis) : [];
+  const haveIds = new Set(docs.filter((x) => x.d.registrationId === lastReg?.id && x.d.status !== "REJECTED").map((x) => x.d.documentTypeId));
   const DOC_ST: Record<string, [string, string]> = { PENDING: ["قيد المراجعة", "amber"], APPROVED: ["مقبول", "green"], REJECTED: ["مرفوض", "red"] };
   const kb = (n: number) => n > 1048576 ? `${(n / 1048576).toFixed(1)} م.ب` : `${Math.max(1, Math.round(n / 1024))} ك.ب`;
   const t = today();
@@ -89,10 +94,18 @@ export default async function PlayerFile({ params, searchParams }: { params: Pro
                         <Submit className="btn btn-sm btn-ghost" confirm={`حذف «${d.originalName}» من ملف اللاعب؟`}>حذف</Submit></form>)}</td></tr>
                 ))}</tbody></table>
             )}
+            {lastReg && reqTypes.length > 0 && (
+              <div className="box mt" style={{ padding: ".6rem .8rem" }}>
+                <strong>المستندات المطلوبة</strong> <span className="muted" style={{ fontSize: ".82rem" }}>— حسب آخر قيد ({REG_TYPE[lastReg.type]}، {regs[0]?.season})</span>
+                <div className="tag-list" style={{ marginTop: ".4rem" }}>
+                  {reqTypes.map((t) => <span key={t.id} className={`b ${haveIds.has(t.id) ? "b-green" : "b-red"}`}>{haveIds.has(t.id) ? "✓" : "✗"} {t.name}</span>)}
+                </div>
+              </div>
+            )}
             {u.can("reg.edit") && regs.length > 0 && (
-              <details className="mt" open={docs.length === 0}>
-                <summary>+ رفع ملفات اللاعب (صورة، جواز، عقد، كشف طبي، ITC...)</summary>
-                <div className="mt"><PlayerFilesUploader types={types} playerId={id} /></div>
+              <details className="mt" open={docs.length === 0 || reqTypes.some((t) => !haveIds.has(t.id))}>
+                <summary>+ إضافة مستند (اختر نوعه ثم الملف)</summary>
+                <div className="mt"><PlayerFilesUploader types={types} playerId={id} required={reqTypes.map((t) => ({ id: t.id, done: haveIds.has(t.id) }))} /></div>
               </details>
             )}
           </div>}

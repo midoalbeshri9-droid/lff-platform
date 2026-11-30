@@ -12,7 +12,11 @@ const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} م.ب` : `
 const OK_TYPES = /^(application\/pdf|image\/(jpeg|png|webp))$/;
 
 /** رفع ملفات اللاعب دفعة واحدة: لاعب واحد (playerId) أو مجلد فيه مجلد لكل لاعب (بلا playerId) */
-export function PlayerFilesUploader({ types, playerId }: { types: DocTypeLite[]; playerId?: number }) {
+export function PlayerFilesUploader({ types, playerId, required = [] }: { types: DocTypeLite[]; playerId?: number; required?: { id: number; done: boolean }[] }) {
+  // نوع المستند يُختار أولًا (المطلوبة الناقصة في الأعلى)، أو «تحديد تلقائي من اسم الملف»
+  const reqIds = new Set(required.map((r) => r.id));
+  const missing = required.filter((r) => !r.done).map((r) => types.find((t) => t.id === r.id)).filter(Boolean) as DocTypeLite[];
+  const [preset, setPreset] = useState<string>(missing[0] ? String(missing[0].id) : "auto");
   const [groups, setGroups] = useState<G[]>([]);
   const [dir, setDir] = useState<Dir[]>([]);
   const [busy, setBusy] = useState("");
@@ -22,7 +26,7 @@ export function PlayerFilesUploader({ types, playerId }: { types: DocTypeLite[];
   async function onFiles(list: FileList | null) {
     const files = Array.from(list ?? []).filter((f) => !f.name.startsWith(".") && f.name !== "desktop.ini" && f.name !== "Thumbs.db");
     if (!files.length) return;
-    const mk = (f: File, i: number): F => ({ key: `${i}-${f.name}`, file: f, kind: OK_TYPES.test(f.type) ? String(classify(f.name, f.type, types)) : "skip" });
+    const mk = (f: File, i: number): F => ({ key: `${i}-${f.name}`, file: f, kind: !OK_TYPES.test(f.type) ? "skip" : !bulk && preset !== "auto" && !(preset === "photo" && !f.type.startsWith("image/")) ? preset : String(classify(f.name, f.type, types)) });
     if (!bulk) { setGroups([{ key: "one", folder: "", playerId: playerId!, guess: "", files: files.map(mk) }]); return; }
     setBusy("جارٍ مطابقة المجلدات باللاعبين ...");
     const d = dir.length ? dir : await playerDirectory();
@@ -81,8 +85,19 @@ export function PlayerFilesUploader({ types, playerId }: { types: DocTypeLite[];
             {/* @ts-expect-error webkitdirectory غير معرّف في أنواع React */}
             <input type="file" webkitdirectory="" multiple onChange={(e) => onFiles(e.target.files)} disabled={!!busy} /></div>
         ) : (
+          <>
+          <div className="field"><label>نوع المستند *</label>
+            <select value={preset} onChange={(e) => setPreset(e.target.value)} disabled={!!busy} style={{ minWidth: 260 }}>
+              {missing.length > 0 && <optgroup label="مطلوب وناقص">{missing.map((t) => <option key={t.id} value={t.id}>⚠ {t.name}</option>)}</optgroup>}
+              <optgroup label="كل المستندات">
+                <option value="photo">الصورة الشخصية للاعب</option>
+                {types.filter((t) => !missing.includes(t)).map((t) => <option key={t.id} value={t.id}>{t.name}{reqIds.has(t.id) ? " ✓ (مطلوب — مرفوع)" : ""}</option>)}
+              </optgroup>
+              <option value="auto">تحديد تلقائي من اسم الملف (لعدة ملفات مختلفة)</option>
+            </select></div>
           <div className="field"><label>ملفات اللاعب (صور أو PDF — اختر عدة ملفات معًا)</label>
-            <input type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => onFiles(e.target.files)} disabled={!!busy} /></div>
+            <input type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} disabled={!!busy} /></div>
+          </>
         )}
         <label className="check" style={{ alignSelf: "end" }}><input type="checkbox" checked={replacePhoto} onChange={(e) => setReplacePhoto(e.target.checked)} /> استبدال الصورة الشخصية إن وُجدت</label>
       </div>
@@ -109,7 +124,7 @@ export function PlayerFilesUploader({ types, playerId }: { types: DocTypeLite[];
                   <td style={{ width: 260 }}>
                     <select value={f.kind} onChange={(e) => setKind(g.key, f.key, e.target.value)} disabled={!!busy || !!f.result?.ok}>
                       {f.file.type.startsWith("image/") && <option value="photo">الصورة الشخصية للاعب</option>}
-                      {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                      {types.map((t) => <option key={t.id} value={t.id}>{reqIds.has(t.id) ? "★ " : ""}{t.name}</option>)}
                       <option value="skip">— تجاهل هذا الملف —</option>
                     </select></td>
                   <td style={{ width: 220 }}>{f.result ? <span className={`b ${f.result.ok ? "b-green" : "b-red"}`}>{f.result.msg}</span>
