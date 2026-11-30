@@ -201,9 +201,12 @@ export async function assertForeignQuota(regId: number) {
 export function needsContract(level: string) {
   return level !== "AMATEUR";
 }
-/** العقد إلزامي في الطلب: لكل محترف (حتى في الإعارة — قرار لجنة القيد)، وللهاوي تحت العقد عدا الإعارة */
-export function contractRequired(level: string, type: string) {
-  return needsContract(level) && (type !== "LOAN" || level === "PROFESSIONAL");
+/**
+ * العقد الإلكتروني إلزامي في الطلب لغير الهاوي — عدا الإعارة: فيها «عقد الإعارة» مع النادي المعار إليه (يُرفع مستندًا)
+ * ويبقى عقد اللاعب مع ناديه الأصلي ساريًا
+ */
+export function contractRequired(level: string, type: string, basis?: string | null) {
+  return needsContract(level) && type !== "LOAN" && basis !== "LOAN";
 }
 
 /** لاعبون بنفس الصورة (بصمة الملف) — لاكتشاف تسجيل نفس الشخص باسم آخر */

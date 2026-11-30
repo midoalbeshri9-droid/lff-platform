@@ -79,7 +79,7 @@ export async function decide(f: FormData) {
       if (!override) { await assertForeignQuota(id); await assertPlayerCap(id); }
       // العقد جزء من طلب القيد (كما في FIFA Connect): يُعتمد معه
       const [ct] = await db.select().from(contracts).where(eq(contracts.registrationId, id));
-      if (!override && contractRequired(p.professionalLevel, r.type) && ct?.status !== "SUBMITTED" && ct?.status !== "ACTIVE" && !(await runningContract(r.playerId, r.clubId)))
+      if (!override && contractRequired(p.professionalLevel, r.type, r.regBasis) && ct?.status !== "SUBMITTED" && ct?.status !== "ACTIVE" && !(await runningContract(r.playerId, r.clubId)))
         throw new UserError("عقد اللاعب غير مرفق بالطلب — أعد الطلب للنادي لإرفاق العقد، أو فعّل تجاوز الشروط");
       const fee = await feeAmount(`REG_${r.type}`, p.professionalLevel !== "AMATEUR");
       let number = "";

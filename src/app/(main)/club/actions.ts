@@ -288,7 +288,7 @@ export async function submitRequest(f: FormData) {
       if (bm.length) throw new UserError("بيانات تسجيل المحترف ناقصة: " + bm.join("، "));
     }
     let contractId = 0;
-    if (contractRequired(p.professionalLevel, r.type)) {
+    if (contractRequired(p.professionalLevel, r.type, r.regBasis)) {
       const [c0] = await db.select().from(contracts).where(eq(contracts.registrationId, id));
       const c = c0 && c0.status !== "TERMINATED" ? c0 : await runningContract(r.playerId, u.clubId); // التجديد يغطيه عقد ساري متعدد المواسم
       if (!c) throw new UserError("عقد اللاعب مطلوب للمحترف أو الهاوي تحت العقد — اكتبه من قسم «العقد» في الطلب");

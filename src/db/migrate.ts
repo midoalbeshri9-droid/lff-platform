@@ -180,8 +180,8 @@ export async function migrate() {
     const [ex] = await db.select({ id: s.documentTypes.id }).from(s.documentTypes).where(eq(s.documentTypes.name, name));
     if (!ex) { await db.insert(s.documentTypes).values({ name, requiredFor: req, onlyProfessional: true, sortOrder: order }); console.log("✓ نوع مستند:", name); }
   }
-  // الإعارة: مستندها الحالي يصبح «اتفاقية الانتقال المؤقت»، والمخالصة مطلوبة أيضًا لمن انتهى عقده
-  await db.execute(sql`update document_types set name = 'اتفاقية الانتقال المؤقت (الإعارة)' where name = 'عقد الإعارة'`);
+  // الإعارة: مستندها «عقد الإعارة مع النادي المعار إليه» (عقد اللاعب مع ناديه الأصلي يبقى ساريًا)، والمخالصة مطلوبة أيضًا لمن انتهى عقده
+  await db.execute(sql`update document_types set name = 'عقد الإعارة مع النادي المعار إليه' where name in ('عقد الإعارة', 'اتفاقية الانتقال المؤقت (الإعارة)')`);
   await db.execute(sql`update document_types set required_for = array_append(required_for, 'CONTRACT_EXPIRED') where name = 'مخالصة النادي السابق' and not ('CONTRACT_EXPIRED' = any(required_for))`);
   console.log("✓ اكتمل ترحيل البيانات");
 }

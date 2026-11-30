@@ -17,7 +17,7 @@ import { BasisSummary } from "@/components/RegParts";
 import { needsBasis, basisMissing } from "@/lib/regbasis";
 import { ContractBrief } from "@/components/EContract";
 import { createContract } from "../../contracts/actions";
-import { needsContract, contractRequired, getSetting } from "@/lib/registration";
+import { contractRequired, getSetting } from "@/lib/registration";
 import { medicalMonths, medicalExpiry, freeShirt } from "@/lib/regchecks";
 import { today } from "@/lib/util";
 import { missingForSubmit, runningContract } from "@/lib/contracts";
@@ -44,7 +44,7 @@ export default async function ClubReg({ params, searchParams }: { params: Promis
   const bMiss = nb ? basisMissing(r) : [];
   const clubList = editable && nb ? await db.select({ id: clubs.id, name: clubs.name }).from(clubs).where(ne(clubs.id, u.clubId)).orderBy(asc(clubs.name)) : [];
   const fixedFrom = (r.type === "TRANSFER" || r.type === "LOAN") && r.originResponse !== "NOT_REQUIRED" ? x.fromClub : null;
-  const cReq = contractRequired(p.professionalLevel, r.type);
+  const cReq = contractRequired(p.professionalLevel, r.type, r.regBasis);
   const oLeft = r.originResponse === "PENDING" && r.submittedAt && oDays > 0 ? Math.max(0, Math.ceil((new Date(r.submittedAt).getTime() + oDays * 864e5 - Date.now()) / 864e5)) : null;
 
   return (
@@ -71,7 +71,7 @@ export default async function ClubReg({ params, searchParams }: { params: Promis
             </div>
           )}
 
-          {(needsContract(p.professionalLevel) || x.contract) && (
+          {(cReq || x.contract) && (
             <div className="card" id="contract">
               <div className="card-head"><h2>العقد</h2>{editable && cReq && (cMiss.length ? <span className="b b-red">مطلوب قبل الإرسال</span> : <span className="b b-green">مكتمل ✓</span>)}</div>
               {running && <div className="alert ok">يغطي هذا الطلب عقدٌ ساري معتمد رقم {running.number} حتى {running.endDate} — <a href={`/club/contracts/${running.id}`}>عرضه</a></div>}
