@@ -183,6 +183,11 @@ export async function migrate() {
   // الإعارة: مستندها «عقد الإعارة مع النادي المعار إليه» (عقد اللاعب مع ناديه الأصلي يبقى ساريًا)، والمخالصة مطلوبة أيضًا لمن انتهى عقده
   await db.execute(sql`update document_types set name = 'عقد الإعارة مع النادي المعار إليه' where name in ('عقد الإعارة', 'اتفاقية الانتقال المؤقت (الإعارة)')`);
   await db.execute(sql`update document_types set required_for = array_append(required_for, 'CONTRACT_EXPIRED') where name = 'مخالصة النادي السابق' and not ('CONTRACT_EXPIRED' = any(required_for))`);
+  // 23) إلغاء صفة «هاوٍ تحت العقد»: من له عقد ساري معتمد يصبح محترفًا، والباقي هاوٍ
+  const ac = await db.execute(sql`update players set professional_level = case when exists (select 1 from contracts c where c.player_id = players.id and c.status = 'ACTIVE' and c.end_date >= current_date) then 'PROFESSIONAL'::pro_level else 'AMATEUR'::pro_level end where professional_level = 'AMATEUR_CONTRACT'`);
+  if ((ac as { rowCount?: number }).rowCount) console.log("✓ تحويل «هاوٍ تحت العقد»:", (ac as { rowCount?: number }).rowCount);
+  await db.execute(sql`update registrations set level = 'AMATEUR' where level = 'AMATEUR_CONTRACT'`);
+  await db.execute(sql`update passport_records set level = 'AMATEUR' where level = 'AMATEUR_CONTRACT'`);
   console.log("✓ اكتمل ترحيل البيانات");
 }
 

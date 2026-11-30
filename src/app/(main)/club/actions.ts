@@ -291,7 +291,7 @@ export async function submitRequest(f: FormData) {
     if (contractRequired(p.professionalLevel, r.type, r.regBasis)) {
       const [c0] = await db.select().from(contracts).where(eq(contracts.registrationId, id));
       const c = c0 && c0.status !== "TERMINATED" ? c0 : await runningContract(r.playerId, u.clubId); // التجديد يغطيه عقد ساري متعدد المواسم
-      if (!c) throw new UserError("عقد اللاعب مطلوب للمحترف أو الهاوي تحت العقد — اكتبه من قسم «العقد» في الطلب");
+      if (!c) throw new UserError("عقد اللاعب مطلوب للمحترف — اكتبه من قسم «العقد» في الطلب");
       if (c.status !== "ACTIVE") {
         const miss = missingForSubmit(c);
         if (miss.length) throw new UserError("عقد اللاعب غير مكتمل: " + miss.join("، "));

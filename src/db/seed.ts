@@ -123,7 +123,7 @@ async function demo() {
         fullName: `${FIRST[seq % FIRST.length]} ${FIRST[(seq * 7) % FIRST.length]} ${FIRST[(seq * 3) % FIRST.length]} ${FAM[seq % FAM.length]}`,
         nationalId: foreign ? null : `1${yr}${String(seq).padStart(7, "0")}`, passportNo: foreign ? `P${String(seq).padStart(7, "0")}` : null,
         dateOfBirth: dob, nationality: foreign ? "تونسي" : "ليبي", isForeign: foreign, position: POS[i % POS.length],
-        professionalLevel: young ? "AMATEUR" : i % 3 === 0 ? "PROFESSIONAL" : "AMATEUR_CONTRACT", photoKey: photo, city: c.city, createdByClubId: c.id,
+        professionalLevel: young ? "AMATEUR" : i % 3 === 0 ? "PROFESSIONAL" : "AMATEUR", photoKey: photo, city: c.city, createdByClubId: c.id,
       }).returning();
       const status = i === 16 ? "SUBMITTED" : i === 15 && c.id % 2 === 0 ? "NEEDS_CORRECTION" : "APPROVED";
       num++;

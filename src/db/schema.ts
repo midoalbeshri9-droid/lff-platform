@@ -171,7 +171,7 @@ export const clubs = pgTable("clubs", {
 // ======================= القيد وأوضاع اللاعبين =======================
 export const genderEnum = pgEnum("gender", ["MALE", "FEMALE"]);
 export const playerStatusEnum = pgEnum("player_status", ["ACTIVE", "RETIRED", "BLOCKED"]);
-export const proLevelEnum = pgEnum("pro_level", ["AMATEUR", "AMATEUR_CONTRACT", "PROFESSIONAL"]);
+export const proLevelEnum = pgEnum("pro_level", ["AMATEUR", "AMATEUR_CONTRACT", "PROFESSIONAL"]); // AMATEUR_CONTRACT ملغاة (اجتماع لجنة القيد) — تبقى في القاعدة فقط، وتُحوَّل بالترحيل
 export const positionEnum = pgEnum("position", ["UNKNOWN", "GOALKEEPER", "DEFENDER", "MIDFIELDER", "FORWARD"]);
 
 export const players = pgTable("players", {
@@ -1201,7 +1201,7 @@ export const passportRecords = pgTable("passport_records", {
   playerId: integer("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
   clubName: text("club_name").notNull(),
   country: text("country").notNull().default("ليبيا"),
-  level: text("level"), // AMATEUR / AMATEUR_CONTRACT / PROFESSIONAL
+  level: text("level"), // AMATEUR / PROFESSIONAL
   isLoan: boolean("is_loan").notNull().default(false),
   startDate: d("start_date").notNull(),
   endDate: d("end_date").notNull(),

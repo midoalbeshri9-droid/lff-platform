@@ -61,7 +61,6 @@ export const PLAYER_STATUS: Record<string, [string, string]> = {
 
 export const PRO_LEVEL: Record<string, string> = {
   AMATEUR: "هاوٍ",
-  AMATEUR_CONTRACT: "هاوٍ تحت العقد",
   PROFESSIONAL: "محترف",
 };
 

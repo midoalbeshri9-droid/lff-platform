@@ -59,7 +59,7 @@ export default async function RegSettings({ searchParams }: { searchParams: SP }
           {Object.entries(scope === "STAFF" ? STAFF_REQ : REG_TYPE).map(([k, v]) => <label key={k} className="check"><input type="checkbox" name="requiredFor" value={k} defaultChecked={d?.requiredFor.includes(k)} /> إلزامي في: {v}</label>)}
           {scope !== "STAFF" && <div className="full muted" style={{ fontSize: ".82rem", marginTop: ".3rem" }}>إلزامي حسب أساس تسجيل المحترف:</div>}
           {scope !== "STAFF" && Object.entries(BASIS_REQ).map(([k, v]) => <label key={k} className="check"><input type="checkbox" name="requiredFor" value={k} defaultChecked={d?.requiredFor.includes(k)} /> {v}</label>)}
-          <label className="check"><input type="checkbox" name="onlyProfessional" defaultChecked={d?.onlyProfessional} /> {scope === "STAFF" ? "للمدرب المحترف فقط" : "للمحترف/تحت العقد فقط"}</label>
+          <label className="check"><input type="checkbox" name="onlyProfessional" defaultChecked={d?.onlyProfessional} /> {scope === "STAFF" ? "للمدرب المحترف فقط" : "للمحترف فقط"}</label>
           {scope === "PLAYER" && <label className="check"><input type="checkbox" name="onlyMinor" defaultChecked={d?.onlyMinor} /> لمن هم دون 18 فقط</label>}
           <label className="check"><input type="checkbox" name="onlyForeign" defaultChecked={d?.onlyForeign} /> للأجانب فقط</label>
           <label className="check"><input type="checkbox" name="isActive" defaultChecked={d?.isActive ?? true} /> مفعّل</label>

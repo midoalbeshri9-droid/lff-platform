@@ -50,7 +50,7 @@ export default async function ClubContracts() {
                 <td><Link className="btn btn-sm btn-light" href={`/club/contracts/${c.id}`}>{["DRAFT", "RETURNED"].includes(c.status) ? "تحرير" : "عرض"}</Link></td></tr>))}</tbody></table>
         )}
       </div>
-          <p className="muted" style={{ fontSize: ".85rem", marginTop: 8 }}>لطلب قيد جديد أو تجديد أو انتقال: العقد يُرسل مع الطلب ويُعتمد معه. للاعب مقيّد معتمد يتغيّر مستواه إلى محترف أو تحت العقد: يُرسل العقد وحده للاعتماد.</p>
+          <p className="muted" style={{ fontSize: ".85rem", marginTop: 8 }}>لطلب قيد جديد أو تجديد أو انتقال: العقد يُرسل مع الطلب ويُعتمد معه. للاعب مقيّد معتمد يتغيّر مستواه إلى محترف: يُرسل العقد وحده للاعتماد.</p>
         </div>
       )}
     </>

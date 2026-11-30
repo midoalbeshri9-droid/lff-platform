@@ -148,7 +148,7 @@ export default async function ClubReg({ params, searchParams }: { params: Promis
               {missing.length > 0 && <div className="alert err">أكمل المستندات الإلزامية: {missing.map((m) => m.name).join("، ")}</div>}
               {!p.photoKey && <div className="alert err">الصورة الشخصية مطلوبة.</div>}
               {bMiss.length > 0 && <div className="alert err">أكمل بيانات تسجيل المحترف: {bMiss.join("، ")}</div>}
-              {cReq && !x.contract && !running && <div className="alert err">أدخل بيانات العقد على نموذج العقد الإلكتروني (لاعب محترف/تحت العقد).</div>}
+              {cReq && !x.contract && !running && <div className="alert err">أدخل بيانات العقد على نموذج العقد الإلكتروني (لاعب محترف).</div>}
               {r.originResponse === "PENDING" && <div className="alert info">سيُطلب رأي النادي السابق تلقائيًا بعد الإرسال.</div>}
               {u.can("club.submit") ? (
                 <form action={submitRequest}><input type="hidden" name="id" value={r.id} />

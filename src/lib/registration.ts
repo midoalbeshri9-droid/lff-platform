@@ -197,7 +197,7 @@ export async function assertForeignQuota(regId: number) {
   if (n >= r.cat.maxForeign) throw new UserError(`اكتمل العدد المسموح من اللاعبين الأجانب في ${r.cat.name} (${r.cat.maxForeign})`);
 }
 
-/** اللاعب المحترف أو تحت العقد يحتاج بيانات عقد */
+/** اللاعب المحترف يحتاج بيانات عقد (الهاوي لا عقد له) */
 export function needsContract(level: string) {
   return level !== "AMATEUR";
 }

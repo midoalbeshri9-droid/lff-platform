@@ -99,7 +99,7 @@ export async function uploadSignedContract(f: FormData) {
   });
 }
 
-/** إرسال عقد لاعب قيده معتمد مسبقًا (تغيير المستوى إلى محترف/تحت العقد) — العقد الجديد مع طلب قيد يُرسل مع الطلب */
+/** إرسال عقد لاعب قيده معتمد مسبقًا (تغيير المستوى إلى محترف) — العقد الجديد مع طلب قيد يُرسل مع الطلب */
 export async function submitContract(f: FormData) {
   const u = await requireClubUser("club.submit");
   const id = int(f, "id")!;

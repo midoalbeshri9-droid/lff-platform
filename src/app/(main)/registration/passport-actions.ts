@@ -24,7 +24,7 @@ export async function addPassportRecord(f: FormData) {
     const level = str(f, "level");
     await db.insert(passportRecords).values({
       playerId, clubName: req(f, "clubName", "اسم النادي"), country: str(f, "country") ?? "ليبيا",
-      level: level && ["AMATEUR", "AMATEUR_CONTRACT", "PROFESSIONAL"].includes(level) ? level : null,
+      level: level && ["AMATEUR", "PROFESSIONAL"].includes(level) ? level : null,
       isLoan: f.get("isLoan") === "on", startDate, endDate, notes: str(f, "notes"), createdBy: u.fullName,
     });
     await audit(u, "إضافة سجل لجواز اللاعب", "Player", playerId);
