@@ -40,6 +40,11 @@ export async function runChecks(scope: "REG" | "COMP" | "REF" | "ALL", sc?: Scop
       items: rows.map((r) => ({ r, w: nidMismatch(r.p.nationalId, r.p.dateOfBirth, r.p.gender) })).filter((x) => x.w).map(({ r, w }) => it(r.p, r.club, w!.replace("الرقم الوطني لا يطابق البيانات: ", ""))) });
     out.push({ key: "no-id", scope: "REG", level: "low", title: "بلا رقم وطني ولا رقم جواز", hint: "اللاعب الليبي يحتاج رقمًا وطنيًا، والأجنبي رقم جواز.",
       items: rows.filter((r) => !r.p.nationalId && !r.p.passportNo).map((r) => it(r.p, r.club)) });
+    const td = new Date().toISOString().slice(0, 10), soon = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10);
+    out.push({ key: "passport-expired", scope: "REG", level: "mid", title: "جواز سفر منتهي الصلاحية", hint: "التسجيل بجواز السفر — حدّث رقم الجواز الجديد وتاريخ إصداره وانتهائه في ملف اللاعب.",
+      items: rows.filter((r) => r.p.passportExpiry && r.p.passportExpiry < td).map((r) => it(r.p, r.club, `انتهى في ${r.p.passportExpiry}`)) });
+    out.push({ key: "passport-soon", scope: "REG", level: "low", title: "جواز سفر ينتهي خلال 60 يومًا", hint: "نبّه النادي لتجديد جواز اللاعب.",
+      items: rows.filter((r) => r.p.passportExpiry && r.p.passportExpiry >= td && r.p.passportExpiry <= soon).map((r) => it(r.p, r.club, `ينتهي في ${r.p.passportExpiry}`)) });
     out.push({ key: "no-photo", scope: "REG", level: "low", title: "بلا صورة شخصية", hint: "الصورة مطلوبة لطباعة البطاقة ولقائمة المباراة.",
       items: rows.filter((r) => !r.p.photoKey).map((r) => it(r.p, r.club)) });
     const st = await db.select({ s: staff, club: clubs.name }).from(staff).innerJoin(clubs, eq(clubs.id, staff.clubId))

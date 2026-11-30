@@ -27,7 +27,8 @@ export function RegSummary({ x }: { x: RegFull }) {
             <dt>رقم القيد</dt><dd className="kbd">{r.number ?? "— (يُمنح عند الاعتماد)"}</dd>
             <dt>النادي</dt><dd>{x.club.name}{x.fromClub && <span className="muted"> — قادم من: {x.fromClub}</span>}</dd>
             <dt>الموسم / الفئة</dt><dd>{x.season.name} — {x.cat ?? "—"}</dd>
-            <dt>الرقم الوطني</dt><dd className="kbd">{p.nationalId ?? "—"}{p.passportNo && <> / جواز: {p.passportNo}</>}</dd>
+            <dt>جواز السفر</dt><dd><span className="kbd">{p.passportNo ?? "—"}</span>{p.passportExpiry && <span className={p.passportExpiry < today() ? "danger-text" : "muted"}> — {p.passportExpiry < today() ? "⛔ منتهٍ منذ" : "صالح حتى"} {fmtDate(p.passportExpiry)}</span>}{p.passportIssuePlace && <span className="muted"> — {p.passportIssuePlace}</span>}</dd>
+            <dt>الرقم الوطني</dt><dd className="kbd">{p.nationalId ?? "—"}</dd>
             <dt>الميلاد</dt><dd>{fmtDate(p.dateOfBirth)} ({ageOn(p.dateOfBirth, today())} سنة){p.placeOfBirth && ` — ${p.placeOfBirth}`}</dd>
             <dt>الجنسية</dt><dd>{p.nationality}</dd>
             <dt>الصفة / المركز</dt><dd>{PRO_LEVEL[p.professionalLevel]} — {POSITION[p.position]}{r.shirtNumber && ` — قميص ${r.shirtNumber}`}</dd>

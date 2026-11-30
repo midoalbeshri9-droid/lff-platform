@@ -26,11 +26,15 @@ export default async function NewPlayer({ searchParams }: { searchParams: SP }) 
   const sp = await searchParams;
   const mode: Mode = sp.mode === "new" || sp.mode === "transfer" || sp.mode === "return" ? sp.mode : "any";
   const h = HEAD[mode];
-  const q = sp.q?.trim();
-  const found = q
+  const q = sp.q?.trim().replace(/\s+/g, " ");
+  // البحث بالجواز (أو الرقم الوطني للاعبين القدامى) أو بالاسم — كثير من المسجلين سابقًا بلا بيانات جواز
+  const isName = !!q && /[\u0600-\u06FF]/.test(q);
+  const force = sp.force === "1"; // النادي تأكد أن اللاعب ليس أحد الأسماء المشابهة
+  const found = q && !(isName && force)
     ? await db.select().from(players).where(
-        /^\d+$/.test(q) && q.length < 8 ? eq(players.id, Number(q)) : or(eq(players.nationalId, q), eq(players.passportNo, q), ilike(players.fullName, q)),
-      ).limit(5)
+        isName ? ilike(players.fullName, `%${q.replace(/[%_]/g, "")}%`)
+          : /^\d+$/.test(q) && q.length < 8 ? eq(players.id, Number(q)) : or(eq(players.nationalId, q), eq(players.passportNo, q.replace(/\s+/g, "").toUpperCase())),
+      ).limit(isName ? 15 : 5)
     : [];
   const history = found.length
     ? await db.select({ r: registrations, club: clubs.name, season: seasons.name }).from(registrations)
@@ -82,16 +86,28 @@ export default async function NewPlayer({ searchParams }: { searchParams: SP }) 
           <h2>1) ابحث عن اللاعب</h2>
           <form className="filters" style={{ marginBottom: 0 }}>
             <input type="hidden" name="mode" value={mode === "any" ? "" : mode} />
-            <div className="field grow"><label>رقم جواز السفر</label><input type="search" name="q" dir="ltr" defaultValue={q} required /></div>
+            <div className="field grow"><label>رقم جواز السفر أو اسم اللاعب</label><input type="search" name="q" dir="ltr" defaultValue={q} required /></div>
             <button className="btn btn-primary">بحث</button>
           </form>
         </div>
       )}
 
+      {mode === "new" && isName && found.length > 0 && (
+        <div className="alert warn">وُجد {found.length} لاعب باسم مشابه لـ«{q}» — تأكد أن اللاعب ليس أحدهم (كثير من المسجلين سابقًا بالرقم الوطني بلا بيانات جواز).
+          {" "}<Link className="btn btn-sm btn-primary" href={`/club/players/new?mode=new&q=${encodeURIComponent(q!)}&force=1`}>ليس أيًّا منهم — تسجيله كلاعب جديد</Link></div>
+      )}
       {q && found.map((p) => {
         const lc0 = lastClub(p.id);
         const ours = lc0?.r.clubId === u.clubId;
         // تسجيل جديد للاعب موجود: لا يُسجَّل مرتين — نوجّهه للمسار الصحيح
+        if (mode === "new" && isName) return (
+          <div className="card" key={p.id}>
+            <div className="card-head"><h2>{p.fullName}</h2><span className="muted">الميلاد {fmtDate(p.dateOfBirth)}{p.nationalId ? ` — رقم وطني ${p.nationalId}` : ""}{p.passportNo ? ` — جواز ${p.passportNo}` : ""}</span></div>
+            <History pid={p.id} />
+            <div className="btn-row mt">{lc0?.r.clubId === u.clubId ? <Link className="btn btn-sm btn-light" href="/club/renew">🔄 هو لاعبنا — تجديد قيده</Link>
+              : <Link className="btn btn-sm btn-light" href={`/club/players/new?mode=transfer&q=${encodeURIComponent(p.nationalId ?? p.passportNo ?? p.fullName)}`}>⇄ هو هذا اللاعب — ضمه بانتقال أو إعارة</Link>}</div>
+          </div>
+        );
         if (mode === "new") return (
           <div className="card" key={p.id}>
             <div className="alert warn"><strong>اللاعب {p.fullName} مسجّل مسبقًا في المنظومة</strong> — لا يُسجَّل كلاعب جديد.</div>
@@ -138,7 +154,8 @@ export default async function NewPlayer({ searchParams }: { searchParams: SP }) 
         <div className="card">
           <h2>2) لاعب جديد — غير مسجل في المنظومة</h2>
           <form action={createPlayerAndRequest} className="form">
-            <PlayerFields p={{ nationalId: null, passportNo: q }} photoRequired hideLevel passportFirst />
+            <input type="hidden" name="back" value={`/club/players/new?mode=${mode === "any" ? "" : mode}&q=${encodeURIComponent(q ?? "")}${force ? "&force=1" : ""}`} />
+            <PlayerFields p={isName ? { fullName: q, passportNo: null } : { nationalId: null, passportNo: q?.replace(/\s+/g, "").toUpperCase() }} photoRequired hideLevel passportFirst />
             <RegBasisFields clubs={clubList} withLevel type="NEW" />
             <Field label="رقم القميص"><input type="number" name="shirtNumber" min={1} max={99} /></Field>
             <div className="full"><Submit>حفظ كمسودة والانتقال لرفع المستندات</Submit></div>

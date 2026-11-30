@@ -30,6 +30,14 @@ async function ownReg(regId: number, clubId: number) {
 }
 const editable = (s: string) => s === "DRAFT" || s === "NEEDS_CORRECTION";
 
+/** بيانات جواز السفر مع التحقق من التواريخ */
+function passportDates(f: FormData) {
+  const issue = str(f, "passportIssueDate"), exp = str(f, "passportExpiry");
+  if (issue && issue > today()) throw new UserError("تاريخ إصدار الجواز لا يكون في المستقبل");
+  if (issue && exp && exp <= issue) throw new UserError("تاريخ انتهاء الجواز يجب أن يكون بعد تاريخ إصداره");
+  return { passportIssueDate: issue, passportExpiry: exp, passportIssuePlace: str(f, "passportIssuePlace") };
+}
+
 function playerFields(f: FormData) {
   const nid = str(f, "nationalId");
   if (nid && !/^[0-9]{12}$/.test(nid)) throw new UserError("الرقم الوطني يجب أن يكون 12 رقمًا");
@@ -40,7 +48,8 @@ function playerFields(f: FormData) {
     fullNameEn: str(f, "fullNameEn"),
     motherName: str(f, "motherName"),
     nationalId: nid,
-    passportNo: str(f, "passportNo"),
+    passportNo: str(f, "passportNo")?.replace(/\s+/g, "").toUpperCase() ?? null,
+    ...passportDates(f),
     dateOfBirth: req(f, "dateOfBirth", "تاريخ الميلاد"),
     placeOfBirth: str(f, "placeOfBirth"),
     gender: (str(f, "gender") ?? "MALE") as "MALE" | "FEMALE",
@@ -105,12 +114,18 @@ export async function saveRegBasis(f: FormData) {
 export async function createPlayerAndRequest(f: FormData) {
   const u = await requireClubUser("club.edit");
   let regId = 0;
-  await attempt("/club/players/new", async () => {
+  const back = str(f, "back");
+  await attempt(back && /^\/club\/players\/new\?[^\r\n]*$/.test(back) ? back : "/club/players/new", async () => {
     const season = await getCurrentSeason();
     if (!season) throw new UserError("لا يوجد موسم حالي — تواصل مع لجنة القيد");
     const p = playerFields(f);
     // التسجيل الجديد بجواز السفر (قرار لجنة القيد) — الرقم الوطني اختياري
     if (!p.passportNo) throw new UserError("رقم جواز السفر مطلوب للتسجيل الجديد");
+    if (!p.passportIssueDate || !p.passportExpiry) throw new UserError("أدخل تاريخ إصدار وانتهاء جواز السفر");
+    if (p.passportExpiry < today()) throw new UserError("جواز السفر منتهي الصلاحية — يُجدَّد الجواز قبل التسجيل");
+    // لاعب سبق تسجيله بالرقم الوطني (قبل اعتماد الجواز) بنفس الاسم وتاريخ الميلاد: لا يُسجَّل مرة ثانية
+    const same = await findDuplicates(p.fullName, p.dateOfBirth);
+    if (same.length) throw new UserError(`يوجد في المنظومة لاعب بنفس الاسم وتاريخ الميلاد (${same.map((x) => `#${x.id}${x.nationalId ? " — رقم وطني " + x.nationalId : ""}`).join("، ")}) — ابحث عنه بالاسم وأنشئ طلب انتقال أو تجديد بدل تسجيله من جديد. إن كان شخصًا آخر فتواصل مع لجنة القيد`);
     const [exP] = await db.select({ id: players.id }).from(players).where(eq(players.passportNo, p.passportNo));
     if (exP) throw new UserError("رقم الجواز مسجل مسبقًا للاعب آخر — ابحث عنه وأنشئ طلب انتقال أو تجديد");
     if (p.nationalId) {

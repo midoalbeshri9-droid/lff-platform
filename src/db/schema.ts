@@ -183,6 +183,9 @@ export const players = pgTable("players", {
   cardNo: text("card_no"), // رقم بطاقة اللاعب لدى الاتحاد (مثل 000146M03) — ثابت للاعب
   fifaId: text("fifa_id"), // المعرّف الدولي في FIFA Connect (FIFA ID) — التفرد يُفحص في الإدخال والاستيراد
   passportNo: text("passport_no"),
+  passportIssueDate: d("passport_issue_date"),
+  passportExpiry: d("passport_expiry"),
+  passportIssuePlace: text("passport_issue_place"),
   dateOfBirth: d("date_of_birth").notNull(),
   placeOfBirth: text("place_of_birth"),
   gender: genderEnum("gender").notNull().default("MALE"),

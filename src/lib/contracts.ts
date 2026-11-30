@@ -27,13 +27,15 @@ export function monthsBetween(a: string, b: string) {
 export async function draftDoc(clubId: number, playerId: number): Promise<ContractDoc> {
   const [c] = await db.select().from(clubs).where(eq(clubs.id, clubId));
   const [p] = await db.select().from(players).where(eq(players.id, playerId));
-  const idType = p.nationalId ? "الرقم الوطني" : p.passportNo ? "جواز سفر" : "";
+  // وثيقة الإثبات: الجواز أولًا (التسجيل بجواز السفر) ثم الرقم الوطني
+  const idType = p.passportNo ? "جواز سفر" : p.nationalId ? "الرقم الوطني" : "";
   return {
     signDate: today(), signCity: c.city ?? "", signCountry: "ليبيا",
     club: { address: c.city ?? "", phone: c.phone ?? "", email: c.email ?? "", repName: "", repTitle: "رئيس النادي" },
     player: {
       nameEn: p.fullNameEn ?? "", nationality: p.nationality ?? "", birthPlace: p.placeOfBirth ?? "", birthDate: p.dateOfBirth ?? "",
-      idType, idNumber: p.nationalId ?? p.passportNo ?? "", idIssuePlace: "", idIssueDate: "", idExpiry: "",
+      idType, idNumber: p.passportNo ?? p.nationalId ?? "",
+      idIssuePlace: p.passportNo ? p.passportIssuePlace ?? "" : "", idIssueDate: p.passportNo ? p.passportIssueDate ?? "" : "", idExpiry: p.passportNo ? p.passportExpiry ?? "" : "",
       address: p.address ?? "", phone: p.phone ?? "", email: "",
     },
     agent: null, duration: "", termType: "SEASON", endSeason: "",

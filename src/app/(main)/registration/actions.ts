@@ -130,7 +130,8 @@ export async function editPlayer(f: FormData) {
     const data = {
       ...(f.has("cardNo") ? { cardNo } : {}),
       fullName: req(f, "fullName", "الاسم").replace(/\s+/g, " "), fullNameEn: str(f, "fullNameEn"), motherName: str(f, "motherName"),
-      nationalId: nid, passportNo: str(f, "passportNo"), dateOfBirth: req(f, "dateOfBirth", "تاريخ الميلاد"),
+      nationalId: nid, passportNo: str(f, "passportNo")?.replace(/\s+/g, "").toUpperCase() ?? null, dateOfBirth: req(f, "dateOfBirth", "تاريخ الميلاد"),
+      passportIssueDate: str(f, "passportIssueDate"), passportExpiry: str(f, "passportExpiry"), passportIssuePlace: str(f, "passportIssuePlace"),
       placeOfBirth: str(f, "placeOfBirth"), gender: (str(f, "gender") ?? "MALE") as "MALE", nationality: str(f, "nationality") ?? "ليبي",
       isForeign: bool(f, "isForeign"), position: (str(f, "position") ?? "UNKNOWN") as "UNKNOWN",
       professionalLevel: (str(f, "professionalLevel") ?? "AMATEUR") as "AMATEUR", phone: str(f, "phone"), address: str(f, "address"), city: str(f, "city"),

@@ -2,7 +2,7 @@ import { Field, Options } from "./ui";
 import { POSITION, PRO_LEVEL, GENDER } from "@/lib/labels";
 
 type P = Partial<{
-  fullName: string; fullNameEn: string | null; cardNo: string | null; motherName: string | null; nationalId: string | null; passportNo: string | null;
+  fullName: string; fullNameEn: string | null; cardNo: string | null; motherName: string | null; nationalId: string | null; passportNo: string | null; passportIssueDate: string | null; passportExpiry: string | null; passportIssuePlace: string | null;
   dateOfBirth: string; placeOfBirth: string | null; gender: string; nationality: string; isForeign: boolean; position: string;
   professionalLevel: string; phone: string | null; address: string | null; city: string | null; medicalExamDate: string | null;
 }>;
@@ -19,6 +19,9 @@ export function PlayerFields({ p = {}, limited = false, photoRequired = false, f
       <Field label={passportFirst ? "الرقم الوطني (اختياري)" : "الرقم الوطني"} hint={passportFirst ? "12 رقمًا إن وُجد" : "12 رقمًا — إلزامي لليبيين"}><input type="text" name="nationalId" dir="ltr" inputMode="numeric" maxLength={12} defaultValue={p.nationalId ?? ""} {...dis} /></Field>
       {federation && <Field label="رقم البطاقة (الاتحاد)"><input type="text" name="cardNo" dir="ltr" defaultValue={p.cardNo ?? ""} /></Field>}
       {!passportFirst && <Field label="رقم جواز السفر"><input type="text" name="passportNo" dir="ltr" defaultValue={p.passportNo ?? ""} {...dis} /></Field>}
+      <Field label={`تاريخ إصدار الجواز${passportFirst ? " *" : ""}`}><input type="date" name="passportIssueDate" defaultValue={p.passportIssueDate ?? ""} required={passportFirst} max={new Date().toISOString().slice(0, 10)} {...dis} /></Field>
+      <Field label={`تاريخ انتهاء الجواز${passportFirst ? " *" : ""}`} hint={p.passportExpiry && p.passportExpiry < new Date().toISOString().slice(0, 10) ? "⛔ الجواز منتهي الصلاحية" : undefined}><input type="date" name="passportExpiry" defaultValue={p.passportExpiry ?? ""} required={passportFirst} min={passportFirst ? new Date().toISOString().slice(0, 10) : undefined} {...dis} /></Field>
+      <Field label="مكان إصدار الجواز"><input type="text" name="passportIssuePlace" defaultValue={p.passportIssuePlace ?? ""} {...dis} /></Field>
       <Field label="تاريخ الميلاد *"><input type="date" name="dateOfBirth" defaultValue={p.dateOfBirth ?? ""} required {...dis} /></Field>
       <Field label="مكان الميلاد"><input type="text" name="placeOfBirth" defaultValue={p.placeOfBirth ?? ""} {...dis} /></Field>
       <Field label="الجنس">
