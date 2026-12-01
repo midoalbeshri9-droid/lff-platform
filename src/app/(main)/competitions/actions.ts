@@ -1,7 +1,8 @@
 "use server";
 import { and, eq, ne, or, inArray } from "drizzle-orm";
+import { minBirthYear } from "@/lib/eligibility";
 import { db } from "@/db";
-import { competitions, competitionTeams, matches, matchEvents, assignments, matchRequests, competitionSquads, matchSquads, registrations, clubs, competitionStages, stageTeams, settings, staff, matchReportForms, players } from "@/db/schema";
+import { competitions, competitionTeams, matches, matchEvents, assignments, matchRequests, competitionSquads, matchSquads, registrations, clubs, competitionStages, stageTeams, settings, staff, matchReportForms, players, seasons } from "@/db/schema";
 import { addCharge } from "@/lib/finance";
 import { resolveStadium, stadiumBlock, blockWithHint } from "@/lib/stadiums";
 import { guard, inScopeClub, inScopeComp, inScopeMatch, inScopeStage, scopeOf } from "@/lib/scope";
@@ -25,7 +26,7 @@ export async function saveCompetition(f: FormData) {
     const data = {
       seasonId: int(f, "seasonId")!, name: req(f, "name", "اسم المسابقة"), type: (str(f, "type") ?? "LEAGUE") as "LEAGUE",
       categoryId: int(f, "categoryId"), legs: int(f, "legs") ?? 2, pointsWin: int(f, "pointsWin") ?? 3, pointsDraw: int(f, "pointsDraw") ?? 1,
-      squadMax: int(f, "squadMax") ?? 18, startersCount: int(f, "startersCount") ?? 11, maxForeign: int(f, "maxForeign"), maxPros: int(f, "maxPros"),
+      squadMax: int(f, "squadMax") ?? 18, startersCount: int(f, "startersCount") ?? 11, maxForeign: int(f, "maxForeign"), maxPros: int(f, "maxPros"), maxPlayerAge: int(f, "maxPlayerAge"),
       maxForeignOnPitch: int(f, "maxForeignOnPitch"), squadListMax: int(f, "squadListMax"), yellowRules: str(f, "yellowRules"), entryFee: num(f, "entryFee"),
       yellowThreshold: int(f, "yellowThreshold") ?? 3, redBanMatches: int(f, "redBanMatches") ?? 1, startDate: str(f, "startDate"), notes: str(f, "notes"),
       tiebreak: ["H2H", "GD"].includes(str(f, "tiebreak") ?? "") ? str(f, "tiebreak")! : "LFF",
@@ -605,6 +606,12 @@ export async function saveSquadList(f: FormData) {
       .where(and(eq(registrations.clubId, clubId), eq(registrations.seasonId, c.seasonId), eq(registrations.status, "APPROVED")));
     const ok = new Set(valid.map((v) => v.pid));
     if (ids.some((x) => !ok.has(x))) throw new UserError("لاعب غير مقيد لدى النادي في موسم المسابقة");
+    const minY = c.maxPlayerAge != null && ids.length ? minBirthYear(c.maxPlayerAge, (await db.select({ d: seasons.startDate }).from(seasons).where(eq(seasons.id, c.seasonId)))[0]?.d) : null;
+    if (minY) {
+      const old = await db.select({ n: players.fullName, d: players.dateOfBirth }).from(players).where(inArray(players.id, ids));
+      const over = old.filter((x) => Number(x.d.slice(0, 4)) < minY);
+      if (over.length) throw new UserError(`لاعبون تجاوزوا سن المسابقة (${c.maxPlayerAge} سنة فأقل — مواليد ${minY} فما بعد): ${over.map((x) => x.n).join("، ")}`);
+    }
     if (c.maxPros != null && ids.length) {
       const pros = await db.select({ id: players.id }).from(players).where(and(inArray(players.id, ids), eq(players.professionalLevel, "PROFESSIONAL")));
       if (pros.length > c.maxPros) throw new UserError(`عدد المحترفين في قائمة الموسم (${pros.length}) يتجاوز المسموح في هذه المسابقة (${c.maxPros}) — باقي اللاعبين هواة`);
