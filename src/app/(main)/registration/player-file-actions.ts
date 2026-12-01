@@ -1,5 +1,5 @@
 "use server";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { registrations, registrationDocuments, players } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -74,23 +74,5 @@ export async function regSetFromAbroad(f: FormData) {
     await db.update(players).set({ fromAbroad: v }).where(eq(players.id, playerId));
     await audit(u, v ? "تحديد اللاعب قادمًا من خارج ليبيا" : "إلغاء «قادم من خارج ليبيا»", "Player", playerId);
     return v ? "تم — شهادة ITC مطلوبة" : "تم — لا تلزمه شهادة ITC";
-  });
-}
-
-/** تغيير صفة عدة لاعبين دفعة واحدة (مثل تحويل لاعبي الدوري الرديف إلى هواة) */
-export async function setLevelBulk(f: FormData) {
-  const u = await requireUser("reg.edit");
-  const back = String(f.get("back") ?? "/registration/players");
-  await attempt(back.startsWith("/registration/players") ? back : "/registration/players", async () => {
-    const level = str(f, "level");
-    if (level !== "AMATEUR" && level !== "PROFESSIONAL") throw new UserError("اختر الصفة");
-    const ids = f.getAll("ids").map(Number).filter((n) => n > 0);
-    if (!ids.length) throw new UserError("حدد لاعبًا واحدًا على الأقل");
-    const ok: number[] = [];
-    for (const id of ids) if (await inScopePlayer(u, id)) ok.push(id);
-    if (!ok.length) throw new UserError("اللاعبون المحددون خارج نطاق درجتك");
-    await db.update(players).set({ professionalLevel: level }).where(inArray(players.id, ok));
-    await audit(u, level === "AMATEUR" ? "تحويل لاعبين إلى هواة" : "تحويل لاعبين إلى محترفين", "Player", 0, { count: ok.length, ids: ok });
-    return `تم تحويل ${ok.length} لاعب إلى ${level === "AMATEUR" ? "هاوٍ" : "محترف"}`;
   });
 }

@@ -1,5 +1,5 @@
 "use server";
-import { and, eq, ne, or } from "drizzle-orm";
+import { and, eq, ne, or, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { competitions, competitionTeams, matches, matchEvents, assignments, matchRequests, competitionSquads, matchSquads, registrations, clubs, competitionStages, stageTeams, settings, staff, matchReportForms, players } from "@/db/schema";
 import { addCharge } from "@/lib/finance";
@@ -25,7 +25,7 @@ export async function saveCompetition(f: FormData) {
     const data = {
       seasonId: int(f, "seasonId")!, name: req(f, "name", "اسم المسابقة"), type: (str(f, "type") ?? "LEAGUE") as "LEAGUE",
       categoryId: int(f, "categoryId"), legs: int(f, "legs") ?? 2, pointsWin: int(f, "pointsWin") ?? 3, pointsDraw: int(f, "pointsDraw") ?? 1,
-      squadMax: int(f, "squadMax") ?? 18, startersCount: int(f, "startersCount") ?? 11, maxForeign: int(f, "maxForeign"),
+      squadMax: int(f, "squadMax") ?? 18, startersCount: int(f, "startersCount") ?? 11, maxForeign: int(f, "maxForeign"), maxPros: int(f, "maxPros"),
       maxForeignOnPitch: int(f, "maxForeignOnPitch"), squadListMax: int(f, "squadListMax"), yellowRules: str(f, "yellowRules"), entryFee: num(f, "entryFee"),
       yellowThreshold: int(f, "yellowThreshold") ?? 3, redBanMatches: int(f, "redBanMatches") ?? 1, startDate: str(f, "startDate"), notes: str(f, "notes"),
       tiebreak: ["H2H", "GD"].includes(str(f, "tiebreak") ?? "") ? str(f, "tiebreak")! : "LFF",
@@ -605,6 +605,10 @@ export async function saveSquadList(f: FormData) {
       .where(and(eq(registrations.clubId, clubId), eq(registrations.seasonId, c.seasonId), eq(registrations.status, "APPROVED")));
     const ok = new Set(valid.map((v) => v.pid));
     if (ids.some((x) => !ok.has(x))) throw new UserError("لاعب غير مقيد لدى النادي في موسم المسابقة");
+    if (c.maxPros != null && ids.length) {
+      const pros = await db.select({ id: players.id }).from(players).where(and(inArray(players.id, ids), eq(players.professionalLevel, "PROFESSIONAL")));
+      if (pros.length > c.maxPros) throw new UserError(`عدد المحترفين في قائمة الموسم (${pros.length}) يتجاوز المسموح في هذه المسابقة (${c.maxPros}) — باقي اللاعبين هواة`);
+    }
     await db.transaction(async (tx) => {
       await tx.delete(competitionSquads).where(and(eq(competitionSquads.competitionId, competitionId), eq(competitionSquads.clubId, clubId)));
       if (ids.length) await tx.insert(competitionSquads).values(ids.map((playerId) => ({ competitionId, clubId, playerId })));

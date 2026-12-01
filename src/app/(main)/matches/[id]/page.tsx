@@ -180,7 +180,7 @@ async function Lineups({ m, c, canEdit, clubsList }: { m: typeof matches.$inferS
           <summary>{cl.name} — {squad.length ? <span className="b b-green">{squad.length} لاعب في القائمة</span> : <span className="b b-amber">لم تُرسل القائمة</span>}</summary>
           <div className="mt">
             <LineupForm action={committeeLineup} matchId={m.id} clubId={cl.id} elig={elig} squad={squad} readOnly={!canEdit}
-              startersCount={c.startersCount} squadMax={c.squadMax} maxForeign={c.maxForeign} />
+              startersCount={c.startersCount} squadMax={c.squadMax} maxForeign={c.maxForeign} maxPros={c.maxPros} />
           </div>
         </details>
       ))}

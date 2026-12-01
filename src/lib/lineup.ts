@@ -21,6 +21,11 @@ export async function saveLineup(matchId: number, clubId: number, f: FormData) {
     return { e, starter: starters.has(pid) };
   });
   if (rows.length > c.squadMax) throw new UserError(`الحد الأقصى للقائمة ${c.squadMax} لاعبًا`);
+  // حد المحترفين في المسابقة (الدوري الرديف: يشارك عدد محدد من محترفي الأكابر، والباقي هواة)
+  if (c.maxPros != null) {
+    const pr = rows.filter((r) => r.e.isPro).length;
+    if (pr > c.maxPros) throw new UserError(`عدد اللاعبين المحترفين في القائمة (${pr}) يتجاوز المسموح في هذه المسابقة (${c.maxPros}) — باقي اللاعبين يجب أن يكونوا هواة`);
+  }
   const st = rows.filter((r) => r.starter).length;
   if (rows.length && st !== c.startersCount) throw new UserError(`عدد الأساسيين يجب أن يكون ${c.startersCount} (المحدد: ${st})`);
   if (c.maxForeign != null) {

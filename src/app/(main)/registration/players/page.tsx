@@ -5,8 +5,6 @@ import { players, registrations, clubs } from "@/db/schema";
 import { scopeOf, clubIn, regIn, guardPage, inScopeReg, inScopePlayer } from "@/lib/scope";
 import { requireUser } from "@/lib/auth";
 import { PLAYER_STATUS, POSITION, PRO_LEVEL } from "@/lib/labels";
-import { Submit, CheckAll } from "@/components/Client";
-import { setLevelBulk } from "../player-file-actions";
 import { fmtDate } from "@/lib/util";
 import { fileUrl } from "@/lib/storage";
 import { PageHead, Badge, Empty, Flash, type SP } from "@/components/ui";
@@ -48,23 +46,12 @@ export default async function PlayersList({ searchParams }: { searchParams: SP }
         <label className="check"><input type="checkbox" name="approx" value="1" defaultChecked={sp.approx === "1"} /> تاريخ ميلاد تقريبي (يُستكمل)</label>
         <button className="btn btn-light">بحث</button>
       </form>
-      {u.can("reg.edit") && rows.length > 0 && (
-        <form id="bulk" action={setLevelBulk} className="card row" style={{ gap: ".6rem", alignItems: "center", paddingBlock: ".6rem" }}>
-          <input type="hidden" name="back" value={`/registration/players?${new URLSearchParams(Object.entries(sp).filter(([, v]) => typeof v === "string") as [string, string][]).toString()}`} />
-          <strong>تغيير صفة المحددين:</strong>
-          <select name="level" defaultValue="AMATEUR"><option value="AMATEUR">هاوٍ (الدوري الرديف)</option><option value="PROFESSIONAL">محترف</option></select>
-          <Submit className="btn btn-light" confirm="تغيير صفة اللاعبين المحددين؟">تطبيق</Submit>
-          <CheckAll name="ids" />
-          <span className="muted" style={{ fontSize: ".82rem" }}>حدد اللاعبين من المربعات في الجدول (يمكن تصفية القائمة بالنادي أولًا)</span>
-        </form>
-      )}
       <div className="card table-wrap">
         {rows.length === 0 ? <Empty>لا نتائج</Empty> : (
           <table className="t">
-            <thead><tr>{u.can("reg.edit") && <th></th>}<th></th><th>الاسم</th><th className="num">رقم الغلالة</th><th>رقم البطاقة / الوطني</th><th>الميلاد</th><th>المركز</th><th>النادي (قيد ساري)</th><th>الصفة</th><th>الحالة</th><th></th></tr></thead>
+            <thead><tr><th></th><th>الاسم</th><th className="num">رقم الغلالة</th><th>رقم البطاقة / الوطني</th><th>الميلاد</th><th>المركز</th><th>النادي (قيد ساري)</th><th>الصفة</th><th>الحالة</th><th></th></tr></thead>
             <tbody>{rows.map(({ p, club, shirt }) => (
               <tr key={p.id}>
-                {u.can("reg.edit") && <td><input type="checkbox" name="ids" value={p.id} form="bulk" /></td>}
                 <td>{p.photoKey ? <img className="thumb" src={fileUrl(p.photoKey)!} alt="" /> : <span className="ph">👤</span>}</td>
                 <td><strong>{p.fullName}</strong>{p.isForeign && <span className="b b-purple" style={{ marginInlineStart: 6 }}>أجنبي</span>}</td>
                 <td className="num"><strong>{shirt ?? <span className="muted">—</span>}</strong></td>

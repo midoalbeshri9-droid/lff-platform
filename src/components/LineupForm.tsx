@@ -5,10 +5,10 @@ type Squad = { playerId: number; isStarter: boolean; isCaptain: boolean; shirtNu
 
 /** نموذج قائمة المباراة مع فحص الأهلية: غير المؤهلين معطّلون ويظهر السبب */
 export function LineupForm({
-  action, matchId, clubId, elig, squad, readOnly, startersCount, squadMax, maxForeign,
+  action, matchId, clubId, elig, squad, readOnly, startersCount, squadMax, maxForeign, maxPros = null,
 }: {
   action: (f: FormData) => Promise<void>; matchId: number; clubId: number; elig: EligibilityRow[]; squad: Squad[];
-  readOnly?: boolean; startersCount: number; squadMax: number; maxForeign: number | null;
+  readOnly?: boolean; startersCount: number; squadMax: number; maxForeign: number | null; maxPros?: number | null;
 }) {
   const inSquad = (id: number) => squad.find((s) => s.playerId === id);
   const okN = elig.filter((e) => e.ok).length;
@@ -18,7 +18,7 @@ export function LineupForm({
       <input type="hidden" name="clubId" value={clubId} />
       <div className="alert info">
         الأساسيون: <strong>{startersCount}</strong> — الحد الأقصى للقائمة: <strong>{squadMax}</strong>
-        {maxForeign != null && <> — الأجانب: حتى <strong>{maxForeign}</strong></>} — المؤهلون الآن: <strong>{okN}</strong> من {elig.length}
+        {maxForeign != null && <> — الأجانب: حتى <strong>{maxForeign}</strong></>}{maxPros != null && <> — المحترفون: حتى <strong>{maxPros}</strong> (الباقي هواة)</>} — المؤهلون الآن: <strong>{okN}</strong> من {elig.length}
       </div>
       <div className="table-wrap">
         <table className="t">

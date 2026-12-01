@@ -387,6 +387,7 @@ export const competitions = pgTable("competitions", {
   startersCount: integer("starters_count").notNull().default(11),
   maxForeign: integer("max_foreign"), // الأجانب في قائمة المباراة
   maxForeignOnPitch: integer("max_foreign_on_pitch"), // الأجانب داخل الملعب في نفس الوقت
+  maxPros: integer("max_pros"), // المحترفون المسموح بهم (مثل الدوري الرديف: عدد اختياري من لاعبي الأكابر المحترفين والباقي هواة) — null = بلا حد
   squadListMax: integer("squad_list_max"), // قائمة الموسم (null = غير مطلوبة)
   yellowThreshold: integer("yellow_threshold").notNull().default(3),
   yellowRules: text("yellow_rules"), // مستويات: "3:1,5:2,7:3"

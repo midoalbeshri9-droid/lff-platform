@@ -11,6 +11,7 @@ export type EligibilityRow = {
   fullName: string;
   shirtNumber: number | null;
   isForeign: boolean;
+  isPro: boolean;
   categoryName: string | null;
   catMax: number | null;
   position: string;
@@ -74,6 +75,7 @@ export async function clubEligibility(clubId: number, competitionId: number, on:
         fullName: p.fullName,
         shirtNumber: r.shirtNumber,
         isForeign: p.isForeign,
+        isPro: p.professionalLevel === "PROFESSIONAL",
         categoryName: catName,
         catMax,
         position: p.position,

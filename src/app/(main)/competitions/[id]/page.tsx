@@ -528,6 +528,7 @@ async function Settings({ c, manage, federation }: { c: typeof competitions.$inf
       <Field label="نقاط التعادل"><input type="number" name="pointsDraw" defaultValue={c.pointsDraw} /></Field>
       <Field label="الأجانب في قائمة المباراة"><input type="number" name="maxForeign" defaultValue={c.maxForeign ?? ""} placeholder="بلا حد" /></Field>
       <Field label="الأجانب داخل الملعب معًا"><input type="number" name="maxForeignOnPitch" defaultValue={c.maxForeignOnPitch ?? ""} placeholder="بلا حد" /></Field>
+      <Field label="المحترفون المسموح بهم في القائمة" hint="مثل الدوري الرديف: عدد اختياري من محترفي الأكابر، والباقي هواة — اتركه فارغًا بلا حد"><input type="number" name="maxPros" min={0} defaultValue={c.maxPros ?? ""} placeholder="بلا حد" /></Field>
       <Field label="قائمة الموسم (عدد اللاعبين)" hint="فارغ = غير مطلوبة"><input type="number" name="squadListMax" defaultValue={c.squadListMax ?? ""} /></Field>
       <Field label="مستويات الإنذارات" hint="مثال 3:1,5:2,7:3 (عند 3 إيقاف مباراة...) — فارغ = الحد الثابت"><input type="text" name="yellowRules" dir="ltr" defaultValue={c.yellowRules ?? ""} /></Field>
       <Field label="رسوم الاشتراك (د.ل)"><input type="number" step="0.01" name="entryFee" defaultValue={c.entryFee ?? ""} /></Field>

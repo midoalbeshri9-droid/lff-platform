@@ -42,7 +42,7 @@ export default async function ClubLineup({ params, searchParams }: { params: Pro
       {reqs.map((r) => <div key={r.id} className="alert info">طلب تأجيل ({r.status === "PENDING" ? "قيد النظر" : r.status === "APPROVED" ? "مقبول" : "مرفوض"}): {r.reason}{r.decision && ` — ${r.decision}`}</div>)}
       <div className="card">
         <LineupForm action={saveClubLineup} matchId={id} clubId={u.clubId} elig={elig} squad={squad} readOnly={locked}
-          startersCount={c.startersCount} squadMax={c.squadMax} maxForeign={c.maxForeign} />
+          startersCount={c.startersCount} squadMax={c.squadMax} maxForeign={c.maxForeign} maxPros={c.maxPros} />
       </div>
       {u.can("club.appeals") && m.status === "SCHEDULED" && !reqs.some((r) => r.status === "PENDING") && (
         <details className="box card"><summary>طلب تأجيل المباراة</summary>
