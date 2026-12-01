@@ -198,6 +198,21 @@ export async function migrate() {
     await db.insert(s.settings).values({ key: "mig_passport_new", value: "1" });
     console.log("✓ مستندات القيد الجديد: الجواز إلزامي والهوية الوطنية اختيارية");
   }
+  // 25) ملف اللاعب (اجتماع لجنة القيد): خانات المستندات الثابتة، و«قادم من الخارج» للأجانب، وتحويل لاعبي قوائم الموسم إلى محترفين — مرة واحدة
+  const [mf] = await db.select().from(s.settings).where(eq(s.settings.key, "mig_player_file"));
+  if (!mf) {
+    await db.execute(sql`update document_types set name = 'صورة جواز السفر' where name = 'صورة جواز السفر (التسجيل الجديد)' and not exists (select 1 from document_types where name = 'صورة جواز السفر')`);
+    const slots: [string, string, number][] = [["صورة جواز السفر", "PASSPORT", 1], ["الكشف الطبي", "MEDICAL", 2], ["عقد اللاعب", "CONTRACT", 3], ["شهادة الانتقال الدولية (ITC)", "ITC", 4], ["مستند آخر", "OTHER", 99]];
+    for (const [name, slot, order] of slots) {
+      const [t] = await db.select({ id: s.documentTypes.id }).from(s.documentTypes).where(eq(s.documentTypes.name, name));
+      if (t) await db.update(s.documentTypes).set({ fileSlot: slot }).where(eq(s.documentTypes.id, t.id));
+      else await db.insert(s.documentTypes).values({ name, fileSlot: slot, sortOrder: order, requiredFor: [] });
+    }
+    await db.execute(sql`update players set from_abroad = true where is_foreign = true`);
+    const cur = await db.execute(sql`update players set professional_level = 'PROFESSIONAL' where professional_level <> 'PROFESSIONAL' and id in (select r.player_id from registrations r join seasons se on se.id = r.season_id where se.is_current and r.status = 'APPROVED')`);
+    console.log("✓ ملف اللاعب: خانات المستندات، وتحويل لاعبي قوائم الموسم إلى محترفين:", (cur as { rowCount?: number; affectedRows?: number }).rowCount ?? (cur as { affectedRows?: number }).affectedRows ?? "");
+    await db.insert(s.settings).values({ key: "mig_player_file", value: "1" });
+  }
   console.log("✓ اكتمل ترحيل البيانات");
 }
 

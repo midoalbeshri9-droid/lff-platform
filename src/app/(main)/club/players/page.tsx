@@ -8,6 +8,7 @@ import { REG_STATUS, REG_TYPE, POSITION } from "@/lib/labels";
 import { fmtDate, today } from "@/lib/util";
 import { fileUrl } from "@/lib/storage";
 import { medicalMonths, medicalExpiry } from "@/lib/regchecks";
+import { missingCounts } from "@/lib/playerFile";
 import { PageHead, Badge, Empty, type SP } from "@/components/ui";
 
 export default async function ClubPlayers({ searchParams }: { searchParams: SP }) {
@@ -30,10 +31,14 @@ export default async function ClubPlayers({ searchParams }: { searchParams: SP }
     .orderBy(ageCategories.sortOrder, registrations.shirtNumber, players.fullName);
   const months = await medicalMonths();
   const t = today(), soon = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
-  const shown = sp.medical ? rows.filter(({ p }) => { const e = medicalExpiry(p.medicalExamDate, months); return e && e <= soon; }) : rows;
+  const miss = await missingCounts(rows.map(({ r, p }) => ({ p, regId: r.id, clubId: u.clubId })));
+  const shown0 = sp.medical ? rows.filter(({ p }) => { const e = medicalExpiry(p.medicalExamDate, months); return e && e <= soon; }) : rows;
+  const shown = sp.file ? shown0.filter(({ r }) => (miss.get(r.id) ?? 0) > 0) : shown0;
+  const incomplete = rows.filter(({ r }) => (miss.get(r.id) ?? 0) > 0).length;
   return (
     <>
       <PageHead title="لاعبو النادي" sub={sp.medical ? `${shown.length} لاعب كشفهم الطبي منتهٍ أو ينتهي خلال 30 يومًا` : `${rows.length} لاعب`} actions={u.can("club.edit") && <><Link className="btn btn-primary" href="/club/players/new?mode=new">➕ لاعب جديد</Link><Link className="btn btn-light" href="/club/renew">🔄 تجديد</Link><Link className="btn btn-light" href="/club/players/new?mode=transfer">⇄ انتقال / إعارة</Link></>} />
+      {incomplete > 0 && <div className="alert warn">📁 {incomplete} لاعب ملفه ناقص (مستندات أو عقد إلكتروني). {sp.file ? <Link href="/club/players">عرض الكل</Link> : <Link href="/club/players?file=1">عرض الناقص فقط</Link>}</div>}
       <form className="filters card">
         <div className="field"><label>الموسم</label>
           <select name="season" defaultValue={String(seasonId)}>{allSeasons.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
@@ -45,7 +50,7 @@ export default async function ClubPlayers({ searchParams }: { searchParams: SP }
       <div className="card table-wrap">
         {shown.length === 0 ? <Empty>لا يوجد لاعبون</Empty> : (
           <table className="t">
-            <thead><tr><th></th><th>رقم القيد</th><th>الاسم</th><th>الميلاد</th><th>الفئة</th><th>المركز</th><th>رقم القميص</th><th>النوع</th><th>الحالة</th><th></th></tr></thead>
+            <thead><tr><th></th><th>رقم القيد</th><th>الاسم</th><th>الميلاد</th><th>الفئة</th><th>المركز</th><th>رقم القميص</th><th>النوع</th><th>الحالة</th><th>ملف اللاعب</th><th></th></tr></thead>
             <tbody>
               {shown.map(({ r, p, cat }) => (
                 <tr key={r.id}>
@@ -59,7 +64,8 @@ export default async function ClubPlayers({ searchParams }: { searchParams: SP }
                   <td className="num">{r.shirtNumber ?? "—"}</td>
                   <td>{REG_TYPE[r.type]}</td>
                   <td><Badge v={REG_STATUS[r.status]} /></td>
-                  <td><Link href={`/club/registrations/${r.id}`}>التفاصيل</Link></td>
+                  <td>{(miss.get(r.id) ?? 0) > 0 ? <Link className="b b-red" href={`/club/players/${r.id}#file`}>ناقص {miss.get(r.id)}</Link> : <span className="b b-green">مكتمل ✓</span>}</td>
+                  <td><Link href={`/club/players/${r.id}`}>ملف اللاعب</Link></td>
                 </tr>
               ))}
             </tbody>

@@ -14,6 +14,9 @@ import { Submit } from "@/components/Client";
 import { PlayerFields } from "@/components/PlayerForm";
 import { medicalMonths, medicalExpiry, nidMismatch } from "@/lib/regchecks";
 import { PlayerFilesUploader } from "@/components/PlayerFilesUploader";
+import { PlayerFileCard } from "@/components/PlayerFile";
+import { playerFile } from "@/lib/playerFile";
+import { regUploadFileDoc, regReviewFileDoc, regDeleteFileDoc, regSetFromAbroad } from "../../player-file-actions";
 import { requiredDocTypes } from "@/lib/registration";
 import { setFifaId } from "../../fifa-ids/actions";
 import { addPassportRecord, deletePassportRecord } from "../../passport-actions";
@@ -51,6 +54,7 @@ export default async function PlayerFile({ params, searchParams }: { params: Pro
   const lastReg = regs.find((x) => !["CANCELLED", "REJECTED"].includes(x.r.status))?.r ?? regs[0]?.r;
   const reqTypes = lastReg ? await requiredDocTypes(lastReg.type, p, lastReg.regBasis) : [];
   const haveIds = new Set(docs.filter((x) => x.d.registrationId === lastReg?.id && x.d.status !== "REJECTED").map((x) => x.d.documentTypeId));
+  const pf = lastReg ? await playerFile(p, lastReg.id, lastReg.clubId) : null;
   const DOC_ST: Record<string, [string, string]> = { PENDING: ["قيد المراجعة", "amber"], APPROVED: ["مقبول", "green"], REJECTED: ["مرفوض", "red"] };
   const kb = (n: number) => n > 1048576 ? `${(n / 1048576).toFixed(1)} م.ب` : `${Math.max(1, Math.round(n / 1024))} ك.ب`;
   const t = today();
@@ -79,8 +83,12 @@ export default async function PlayerFile({ params, searchParams }: { params: Pro
               </div>
             </div>
           </div>
+          {pf && lastReg && u.canAny("reg.review", "reg.edit") && (
+            <PlayerFileCard mode="reg" regId={lastReg.id} playerId={id} photoKey={p.photoKey} fromAbroad={p.fromAbroad} rows={pf.rows} others={pf.others} missing={pf.missing}
+              canEdit={u.can("reg.edit")} upload={regUploadFileDoc} remove={regDeleteFileDoc} review={u.can("reg.review") ? regReviewFileDoc : undefined} toggleAbroad={regSetFromAbroad} names={pf.names} />
+          )}
           {u.canAny("reg.review", "reg.edit") && <div className="card table-wrap" id="docs">
-            <h2>📁 مستندات اللاعب ({docs.length})</h2>
+            <h2>🗂 كل مستندات اللاعب في كل القيود ({docs.length})</h2>
             {docs.length === 0 ? <p className="muted">لا توجد مستندات بعد{u.can("reg.edit") ? " — أضفها من النموذج أدناه" : ""}</p> : (
               <table className="t"><thead><tr><th>المستند</th><th>الملف</th><th>القيد</th><th>الحالة</th><th>أُضيف</th><th></th></tr></thead>
                 <tbody>{docs.map(({ d, type, season, club }) => (

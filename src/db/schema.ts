@@ -191,6 +191,7 @@ export const players = pgTable("players", {
   gender: genderEnum("gender").notNull().default("MALE"),
   nationality: text("nationality").notNull().default("ليبي"),
   isForeign: boolean("is_foreign").notNull().default(false),
+  fromAbroad: boolean("from_abroad").notNull().default(false), // قادم من خارج ليبيا (ولو ليبيًا) — تلزمه شهادة الانتقال الدولية ITC
   position: positionEnum("position").notNull().default("UNKNOWN"),
   professionalLevel: proLevelEnum("professional_level").notNull().default("AMATEUR"),
   phone: text("phone"),
@@ -270,6 +271,8 @@ export const documentTypes = pgTable("document_types", {
   isActive: boolean("is_active").notNull().default(true),
   // PLAYER: مستندات قيد اللاعب (requiredFor = أنواع الطلب) — STAFF: مستندات المدربين والإداريين (requiredFor = COACH / OFFICIAL)
   scope: text("scope").notNull().default("PLAYER"),
+  /** خانة في «ملف اللاعب»: PASSPORT | MEDICAL | CONTRACT | ITC | OTHER (انظر lib/playerFile) */
+  fileSlot: text("file_slot"),
 });
 
 export const docStatusEnum = pgEnum("doc_status", ["PENDING", "APPROVED", "REJECTED"]);
@@ -284,6 +287,7 @@ export const registrationDocuments = pgTable("registration_documents", {
   size: integer("size").notNull(),
   status: docStatusEnum("status").notNull().default("PENDING"),
   rejectionReason: text("rejection_reason"),
+  label: text("label"), // اسم «مستند آخر» كما كتبه الرافع
   uploadedAt: ts("uploaded_at").notNull().defaultNow(),
   uploadedBy: text("uploaded_by").notNull(),
   reviewedAt: ts("reviewed_at"),
