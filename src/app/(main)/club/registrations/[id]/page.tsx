@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { regulationIssues } from "@/lib/regulation";
 import { requireClubUser } from "@/lib/auth";
 import { loadRegistration } from "@/lib/regview";
 import { lastApproved, openWindow } from "@/lib/registration";
@@ -46,11 +47,13 @@ export default async function ClubReg({ params, searchParams }: { params: Promis
   const fixedFrom = (r.type === "TRANSFER" || r.type === "LOAN") && r.originResponse !== "NOT_REQUIRED" ? x.fromClub : null;
   const cReq = contractRequired(p.professionalLevel);
   const oLeft = oDue ? leftText(oDue) : null;
+  const rules = editable ? await regulationIssues(r.id) : [];
 
   return (
     <>
       <PageHead title={`طلب ${r.number ? "قيد " + r.number : "#" + r.id}`} crumbs={[["الطلبات", "/club/requests"], [p.fullName]]} />
       <Flash sp={sp} />
+      {rules.length > 0 && <div className="alert warn">⚖ مخالفات لائحة أوضاع اللاعبين وانتقالاتهم:<ul style={{ margin: ".3rem 0 0" }}>{rules.map((w) => <li key={w}>{w}</li>)}</ul></div>}
       <div className="grid g-side">
         <div>
           <RegSummary x={x} />

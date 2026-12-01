@@ -40,9 +40,14 @@ export async function openWindow(seasonId: number, clubId: number, on = today())
 }
 
 /** الفئة العمرية حسب سنة الميلاد مقارنة بسنة بداية الموسم (أسلوب FIFA Connect) */
-export async function categoryFor(dob: string, seasonStart: string) {
+export async function categoryFor(dob: string, seasonStart: string, playerId?: number) {
   const age = new Date(seasonStart).getFullYear() - new Date(dob).getFullYear();
   const cats = await db.select().from(ageCategories).where(eq(ageCategories.isActive, true));
+  // م25: من قُيّد في الأكابر بعد بلوغه 18 لا يُعاد لفئة أدنى
+  if (playerId) {
+    const { seniorLocked } = await import("./regulation");
+    if (await seniorLocked(playerId)) return cats.find((c) => c.maxAge == null) ?? null;
+  }
   const limited = cats.filter((c) => c.maxAge != null && age <= c.maxAge!).sort((a, b) => a.maxAge! - b.maxAge!);
   return limited[0] ?? cats.find((c) => c.maxAge == null) ?? null;
 }
@@ -242,8 +247,8 @@ export async function photoDuplicates(hash: string | null, exceptPlayerId?: numb
 /** عدد اللاعبين المقيدين (معتمد + مُرسَل) لنادٍ في موسم، والحد المسموح */
 export async function playerCap(clubId: number, seasonId: number) {
   const [s] = await db.select({ max: seasons.maxPlayersPerClub }).from(seasons).where(eq(seasons.id, seasonId));
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(registrations)
-    .where(and(eq(registrations.clubId, clubId), eq(registrations.seasonId, seasonId), inArray(registrations.status, ["APPROVED", "SUBMITTED"])));
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(registrations).leftJoin(ageCategories, eq(ageCategories.id, registrations.categoryId))
+    .where(and(eq(registrations.clubId, clubId), eq(registrations.seasonId, seasonId), inArray(registrations.status, ["APPROVED", "SUBMITTED"]), isNull(ageCategories.maxAge)));
   return { used: n, max: s?.max ?? null };
 }
 
@@ -252,9 +257,14 @@ export async function assertPlayerCap(regId: number) {
   const [r] = await db.select({ r: registrations, max: seasons.maxPlayersPerClub }).from(registrations)
     .innerJoin(seasons, eq(seasons.id, registrations.seasonId)).where(eq(registrations.id, regId));
   if (!r || r.max == null) return;
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(registrations)
-    .where(and(eq(registrations.clubId, r.r.clubId), eq(registrations.seasonId, r.r.seasonId), inArray(registrations.status, ["APPROVED", "SUBMITTED"]), ne(registrations.id, regId)));
-  if (n >= r.max) throw new UserError(`اكتمل الحد الأقصى للاعبين المقيدين في النادي لهذا الموسم (${r.max}) — لا يمكن إضافة لاعب قبل إنهاء قيد آخر`);
+  // م18: الحد يخص قائمة الفريق الأول (الأكابر) — فرق الفئات العمرية لا تُحسب فيه
+  if (r.r.categoryId) {
+    const [c] = await db.select({ m: ageCategories.maxAge }).from(ageCategories).where(eq(ageCategories.id, r.r.categoryId));
+    if (c?.m != null) return;
+  }
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(registrations).leftJoin(ageCategories, eq(ageCategories.id, registrations.categoryId))
+    .where(and(eq(registrations.clubId, r.r.clubId), eq(registrations.seasonId, r.r.seasonId), inArray(registrations.status, ["APPROVED", "SUBMITTED"]), ne(registrations.id, regId), isNull(ageCategories.maxAge)));
+  if (n >= r.max) throw new UserError(`اكتمل الحد الأقصى للاعبين المقيدين في قائمة الفريق الأول لهذا الموسم (${r.max}) — المادة 18`);
 }
 
 /** يمنع أي طلب قيد أو انتقال أو إعارة للاعب عليه إيقاف إداري ساري (عقوبة لجنة) */

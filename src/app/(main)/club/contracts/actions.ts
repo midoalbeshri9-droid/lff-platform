@@ -1,4 +1,5 @@
 "use server";
+import { contractIssues } from "@/lib/regulation";
 import { and, desc, eq, isNotNull, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { contracts, registrations, players, documentTypes, registrationDocuments, type ContractDoc } from "@/db/schema";
@@ -121,6 +122,8 @@ export async function submitContract(f: FormData) {
     if (r?.status !== "APPROVED") throw new UserError("هذا العقد يُرسل مع طلب القيد — افتح الطلب وأرسله، وسيصل العقد معه");
     const miss = missingForSubmit(c);
     if (miss.length) throw new UserError("بيانات ناقصة: " + miss.join("، "));
+    const ci = await contractIssues(c);
+    if (ci.length) throw new UserError(ci.join(" — "));
     await db.update(contracts).set({ status: "SUBMITTED", submittedAt: new Date(), updatedAt: new Date() }).where(eq(contracts.id, id));
     const [p] = await db.select({ name: players.fullName }).from(players).where(eq(players.id, c.playerId));
     await notifyStaff(["REG_HEAD", "REG_STAFF"], `تغيير مستوى لاعب إلى عقد — ${u.clubName}`, p.name, `/registration/contracts/${id}`, { clubId: u.clubId });

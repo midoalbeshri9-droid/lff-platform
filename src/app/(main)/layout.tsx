@@ -112,6 +112,8 @@ async function buildNav(u: CurrentUser): Promise<NavItem[]> {
         { label: "📋 ملاحظات البيانات", href: "/data-notes?tab=REG", badge: sc ? 0 : await count(db.select({ n }).from(dataNotes).where(and(eq(dataNotes.scope, "REG"), eq(dataNotes.status, "OPEN")))) },
         { label: "🪪 فحص الأرقام الوطنية", href: "/registration/nid-check" },
         { label: "🏷 تصنيف الأندية للتدريب", href: "/registration/club-categories" },
+        { label: "📜 اللوائح الداخلية للأندية", href: "/registration/club-rules" },
+        { label: "↕ الصعود والهبوط", href: "/registration/tier-changes" },
         ...(u.can("cards.print") ? [{ label: "🪪 طباعة البطاقات", href: "/registration/cards" }] : []),
         ...(u.can("cards.design") ? [{ label: "🎨 تصميم البطاقات", href: "/registration/cards/templates" }] : []),
         ...(u.can("reg.windows") ? ["sep" as const, { label: u.divisionId ? "📅 فترات القيد للدرجة" : "📅 المواسم وفترات القيد", href: "/registration/settings" }] : []),

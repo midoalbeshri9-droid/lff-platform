@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { regulationIssues } from "@/lib/regulation";
 import { notFound } from "next/navigation";
 import { and, eq, ne, desc } from "drizzle-orm";
 import { db } from "@/db";
@@ -34,6 +35,7 @@ export default async function Review({ params, searchParams }: { params: Promise
     .from(registrations).innerJoin(clubs, eq(clubs.id, registrations.clubId)).innerJoin(seasons, eq(seasons.id, registrations.seasonId))
     .where(and(eq(registrations.playerId, p.id), ne(registrations.id, id))).orderBy(desc(registrations.id));
   const cats = await db.select().from(ageCategories).orderBy(ageCategories.sortOrder);
+  const rules = ["SUBMITTED", "NEEDS_CORRECTION", "DRAFT"].includes(r.status) ? await regulationIssues(id) : [];
 
   return (
     <>
@@ -43,6 +45,7 @@ export default async function Review({ params, searchParams }: { params: Promise
           {r.status === "APPROVED" && u.can("cards.print") && <Link className="btn btn-gold" href={`/registration/cards?ids=${r.id}`}>🪪 طباعة البطاقة</Link>}
         </>} />
       <Flash sp={sp} />
+      {rules.length > 0 && <div className="alert warn">⚖ مخالفات لائحة أوضاع اللاعبين وانتقالاتهم:<ul style={{ margin: ".3rem 0 0" }}>{rules.map((w) => <li key={w}>{w}</li>)}</ul></div>}
       <div className="grid g-side">
         <div>
           <RegSummary x={x} />

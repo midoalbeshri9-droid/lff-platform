@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { contractIssues, promotedWarnings } from "@/lib/regulation";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -28,6 +29,7 @@ export default async function ClubContract({ params, searchParams }: { params: P
   const words = Object.fromEntries(MONEY_KEYS.map((k) => [k, amountWords(c[k], c.currency)]));
   const editable = (c.status === "DRAFT" || c.status === "RETURNED") && u.can("club.edit");
   const miss = missingForSubmit(c);
+  const rules = c.status === "ACTIVE" ? [] : [...(await contractIssues(c)), ...(await promotedWarnings(c))];
   const allSeasons = await db.select({ name: seasons.name }).from(seasons).orderBy(seasons.startDate);
   const loan = c.kind === "LOAN";
   const W = ({ k }: { k: string }) => (words[k] ? <small className="muted">بالحروف: {words[k]}</small> : null);
@@ -39,6 +41,7 @@ export default async function ClubContract({ params, searchParams }: { params: P
         actions={<Link className="btn btn-light" href={`/print/contract/${c.id}`} target="_blank">🖨 طباعة العقد (نموذج الاتحاد)</Link>} />
       <Flash sp={sp} />
       {loan && <div className="alert info">📄 <strong>عقد إعارة</strong> بين ناديكم واللاعب لمدة الإعارة ({c.startDate} ← {c.endDate}) — النادي الأصلي: <strong>{d.loan?.parentClub || "— (أكمله في بيانات الإعارة بالطلب)"}</strong>. يبقى عقد اللاعب مع ناديه الأصلي ساريًا، وتؤخذ مدة الإعارة والنادي الأصلي من بيانات الطلب.</div>}
+      {rules.length > 0 && <div className="alert warn">⚖ لائحة أوضاع اللاعبين:<ul style={{ margin: ".3rem 0 0" }}>{rules.map((w) => <li key={w}>{w}</li>)}</ul></div>}
       {c.status === "RETURNED" && c.returnNote && <div className="alert warn">↩ أعادته لجنة أوضاع اللاعبين للاستكمال: <strong>{c.returnNote}</strong></div>}
 
       {editable && (

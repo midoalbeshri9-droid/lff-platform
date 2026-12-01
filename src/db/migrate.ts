@@ -213,6 +213,18 @@ export async function migrate() {
     console.log("✓ ملف اللاعب: خانات المستندات، وتحويل لاعبي قوائم الموسم إلى محترفين:", (cur as { rowCount?: number; affectedRows?: number }).rowCount ?? (cur as { affectedRows?: number }).affectedRows ?? "");
     await db.insert(s.settings).values({ key: "mig_player_file", value: "1" });
   }
+  // 26) لائحة أوضاع اللاعبين: م8 — من هم دون 18 سنة لا يكونون محترفين (تصحيح تحويل الخطوة 25)، وم18 — 30 لاعبًا للفريق الأول في الموسم الحالي — مرة واحدة
+  const [m26] = await db.select().from(s.settings).where(eq(s.settings.key, "mig_reg_art8"));
+  if (!m26) {
+    const n = await db.execute(sql`update players set professional_level = 'AMATEUR' where professional_level = 'PROFESSIONAL'
+      and date_of_birth > (current_date - interval '18 years')::date
+      and not exists (select 1 from contracts c where c.player_id = players.id and c.status = 'ACTIVE' and c.kind = 'PRO')`);
+    const kept = await db.execute(sql`select count(*)::int as n from players p where p.professional_level = 'PROFESSIONAL' and p.date_of_birth > (current_date - interval '18 years')::date`);
+    await db.execute(sql`update seasons set max_players_per_club = 30 where is_current and max_players_per_club is null`);
+    console.log("✓ المادة 8: أُعيد دون 18 سنة إلى هواة:", (n as { rowCount?: number }).rowCount ?? (n as { affectedRows?: number }).affectedRows ?? "",
+      "— بقي بعقد معتمد:", ((kept as unknown as { rows: { n: number }[] }).rows?.[0]?.n) ?? 0);
+    await db.insert(s.settings).values({ key: "mig_reg_art8", value: "1" });
+  }
   console.log("✓ اكتمل ترحيل البيانات");
 }
 

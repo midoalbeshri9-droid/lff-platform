@@ -1,4 +1,5 @@
 "use server";
+import { assertLevelChange, regulationIssues, contractIssues, assertLoanRules } from "@/lib/regulation";
 import { and, eq, inArray } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
@@ -132,6 +133,7 @@ export async function createPlayerAndRequest(f: FormData) {
       const [ex] = await db.select({ id: players.id }).from(players).where(eq(players.nationalId, p.nationalId));
       if (ex) throw new UserError("هذا الرقم الوطني مسجل مسبقًا — ابحث عنه وأنشئ طلب انتقال أو تجديد");
     }
+    await assertLevelChange({ dateOfBirth: p.dateOfBirth }, p.professionalLevel, u.clubId); // م8 وم51
     const photo = f.get("photo") as File | null;
     const dups: { id: number; fullName: string; nationalId: string | null; byPhoto?: boolean }[] = await findDuplicates(p.fullName, p.dateOfBirth);
     const cat = await categoryFor(p.dateOfBirth, season.startDate);
@@ -191,7 +193,8 @@ export async function requestExisting(f: FormData) {
     if (active && !["TRANSFER", "LOAN", "LOAN_RETURN"].includes(t)) t = "TRANSFER";
     if (!active && fromClubId && t === "RENEWAL") t = "TRANSFER";
     const needOrigin = !!fromClubId && (t === "TRANSFER" || t === "LOAN") && (await getSetting("require_origin_consent", "1")) === "1";
-    const cat = await categoryFor(p.dateOfBirth, season.startDate);
+    if (t === "LOAN") await assertLoanRules({ clubId: u.clubId, seasonId: season.id, fromClubId, loanEnd: str(f, "loanEndDate") }); // م63 وم64
+    const cat = await categoryFor(p.dateOfBirth, season.startDate, playerId);
     await db.transaction(async (tx) => {
       const [r] = await tx.insert(registrations).values({
         playerId, clubId: u.clubId, seasonId: season.id, type: t, status: "DRAFT", categoryId: cat?.id, fromClubId,
@@ -220,6 +223,8 @@ export async function updateDraft(f: FormData) {
     const pf = p.createdByClubId === u.clubId && !everApproved ? playerFields(f) : null;
     const [sea] = await db.select().from(seasons).where(eq(seasons.id, r.seasonId));
     const cat = pf ? await categoryFor(pf.dateOfBirth, sea.startDate) : null;
+    const lvl = pf ? pf.professionalLevel : ((str(f, "professionalLevel") ?? p.professionalLevel) as typeof p.professionalLevel);
+    if (lvl !== p.professionalLevel || (pf && pf.dateOfBirth !== p.dateOfBirth)) await assertLevelChange({ id: p.id, dateOfBirth: pf?.dateOfBirth ?? p.dateOfBirth, professionalLevel: p.professionalLevel }, lvl, u.clubId);
     const nidWarn = pf ? await checkNid(pf.nationalId, pf.dateOfBirth, pf.gender) : null;
     await assertShirtFree({ clubId: u.clubId, seasonId: r.seasonId, categoryId: cat?.id ?? r.categoryId, shirt: int(f, "shirtNumber"), exceptRegId: id });
     const med = str(f, "medicalExamDate");
@@ -299,6 +304,8 @@ export async function submitRequest(f: FormData) {
     if (!w) throw new UserError("فترة القيد مغلقة حاليًا — لا يمكن إرسال الطلبات");
     await assertNotSuspended(r.playerId);
     await assertPlayerCap(id);
+    const regIssues = await regulationIssues(id);
+    if (regIssues.length) throw new UserError(regIssues.join(" — "));
     const miss = await missingDocs(id);
     if (miss.length) throw new UserError("مستندات إلزامية ناقصة: " + miss.map((m) => m.name).join("، "));
     const [p] = await db.select().from(players).where(eq(players.id, r.playerId));
@@ -316,6 +323,8 @@ export async function submitRequest(f: FormData) {
       if (c.status !== "ACTIVE") {
         const miss = missingForSubmit(c);
         if (miss.length) throw new UserError("عقد اللاعب غير مكتمل: " + miss.join("، "));
+        const ci = await contractIssues(c);
+        if (ci.length) throw new UserError(ci.join(" — "));
         contractId = c.id;
       }
     }
@@ -457,6 +466,8 @@ export async function importPlayers(f: FormData) {
           if (ex) throw new UserError("مسجل مسبقًا — أنشئ له طلب تجديد/انتقال");
         }
         const isForeign = ["نعم", "yes", "1"].includes(cell(r, 8).toLowerCase());
+        const lvl = LEVEL_MAP[cell(r, 10)] ?? "AMATEUR";
+        if (lvl !== "AMATEUR") await assertLevelChange({ dateOfBirth: dob }, lvl, u.clubId); // م8 وم51
         const cat = await categoryFor(dob, season.startDate);
         const dups = await findDuplicates(fullName, dob);
         const nidWarn = await checkNid(nid, dob);
@@ -467,7 +478,7 @@ export async function importPlayers(f: FormData) {
             gender: nid?.[0] === "2" ? "FEMALE" : "MALE",
             fullName, fullNameEn: cell(r, 2) || null, nationalId: nid, passportNo: passport, dateOfBirth: dob, placeOfBirth: cell(r, 6) || null,
             nationality: cell(r, 7) || (isForeign ? "" : "ليبي"), isForeign, position: (POS_MAP[cell(r, 9)] ?? "UNKNOWN") as "UNKNOWN",
-            professionalLevel: (LEVEL_MAP[cell(r, 10)] ?? "AMATEUR") as "AMATEUR", phone: cell(r, 11) || null, createdByClubId: u.clubId,
+            professionalLevel: lvl as "AMATEUR", phone: cell(r, 11) || null, createdByClubId: u.clubId,
           }).returning();
           const [reg] = await tx.insert(registrations).values({
             playerId: pl.id, clubId: u.clubId, seasonId: season.id, type: "NEW", status: "DRAFT", categoryId: cat?.id,

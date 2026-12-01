@@ -202,7 +202,7 @@ export async function saveDivision(f: FormData) {
   const u = await requireUser("admin.clubs");
   const id = int(f, "id");
   await attempt("/admin/divisions", async () => {
-    const data = { name: req(f, "name", "اسم الدرجة"), level: int(f, "level") ?? 1, notes: str(f, "notes"), isActive: f.has("isActive") ? bool(f, "isActive") : true };
+    const data = { name: req(f, "name", "اسم الدرجة"), level: int(f, "level") ?? 1, notes: str(f, "notes"), isActive: f.has("isActive") ? bool(f, "isActive") : true, isPro: f.has("isProSet") ? bool(f, "isPro") : true };
     if (id) await db.update(divisions).set(data).where(eq(divisions.id, id));
     else await db.insert(divisions).values(data);
     await audit(u, id ? "تعديل درجة" : "إضافة درجة", "Division", id, data.name);

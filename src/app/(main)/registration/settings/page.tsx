@@ -30,7 +30,7 @@ export default async function RegSettings({ searchParams }: { searchParams: SP }
     db.select().from(documentTypes).orderBy(documentTypes.sortOrder),
     db.select({ id: clubs.id, name: clubs.name }).from(clubs).where(sc ? inArray(clubs.id, ids) : undefined).orderBy(clubs.name),
     db.select().from(settings).where(eq(settings.key, "require_origin_consent")),
-    db.select().from(settings).where(inArray(settings.key, ["origin_deadline_hours", "review_sla_days", "medical_valid_months", "nid_check"])),
+    db.select().from(settings).where(inArray(settings.key, ["origin_deadline_hours", "review_sla_days", "medical_valid_months", "nid_check", "require_internal_reg"])),
   ]);
   const xs = (k: string, d: string) => extra.find((e) => e.key === k)?.value ?? d;
   const t = today();
@@ -156,6 +156,7 @@ export default async function RegSettings({ searchParams }: { searchParams: SP }
           <h2>إعدادات القيد</h2>
           <form action={saveRegSettings} className="stack">
             <label className="check"><input type="checkbox" name="require_origin_consent" defaultChecked={(origin[0]?.value ?? "1") === "1"} /> طلب رأي النادي السابق في الانتقال والإعارة</label>
+            <label className="check"><input type="checkbox" name="require_internal_reg" defaultChecked={xs("require_internal_reg", "0") === "1"} /> اشتراط اعتماد اللائحة الداخلية للنادي قبل قيد لاعبيه (المادة 82) — <a href="/registration/club-rules">مراجعة لوائح الأندية</a></label>
             <div className="form f3" style={{ marginTop: ".4rem" }}>
               <Field label="مهلة رد النادي السابق (ساعات)" hint="افتراضيًا 48 ساعة — بانتهائها دون رد يصل إشعار للجنة لتقرر (ويمكن تعديل المهلة لكل طلب) — 0 للإيقاف"><input type="number" name="origin_deadline_hours" min={0} max={720} defaultValue={xs("origin_deadline_hours", "48")} /></Field>
               <Field label="تنبيه الطلبات المتأخرة لدى اللجنة (أيام)" hint="0 للإيقاف"><input type="number" name="review_sla_days" min={0} max={60} defaultValue={xs("review_sla_days", "3")} /></Field>

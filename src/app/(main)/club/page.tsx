@@ -4,17 +4,21 @@ import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { registrations, matches, clubs, competitions } from "@/db/schema";
 import { requireClubUser } from "@/lib/auth";
-import { getCurrentSeason, openWindow, foreignQuota, playerCap } from "@/lib/registration";
+import { getCurrentSeason, openWindow, foreignQuota, playerCap, getSetting } from "@/lib/registration";
+import { fileUrl } from "@/lib/storage";
+import { Submit } from "@/components/Client";
+import { uploadInternalReg } from "../registration/club-rules/actions";
 import { clubBlockReason, clubBalance } from "@/lib/finance";
 import { contracts, players } from "@/db/schema";
 import { lte as lteD } from "drizzle-orm";
 import { money } from "@/lib/util";
-import { fmtDate, fmtDateTime } from "@/lib/util";
-import { PageHead, Kpi, Empty } from "@/components/ui";
+import { fmtDate, fmtDateTime, today } from "@/lib/util";
+import { PageHead, Kpi, Empty, Flash, type SP } from "@/components/ui";
 import { clubSuspended } from "@/lib/suspended";
 
-export default async function ClubHome() {
+export default async function ClubHome({ searchParams }: { searchParams: SP }) {
   const u = await requireClubUser("club.view");
+  const sp = await searchParams;
   const season = await getCurrentSeason();
   const counts = season
     ? await db
@@ -44,9 +48,12 @@ export default async function ClubHome() {
     .limit(5);
 
   const susp = season ? await clubSuspended(u.clubId, season.id) : [];
+  const [me] = await db.select({ key: clubs.internalRegKey, st: clubs.internalRegStatus, note: clubs.internalRegNote, at: clubs.internalRegAt }).from(clubs).where(eq(clubs.id, u.clubId));
+  const mustRules = (await getSetting("require_internal_reg", "0")) === "1";
   return (
     <>
       <PageHead title={`مرحبًا، ${u.clubName}`} sub={season ? `الموسم ${season.name}` : "لا يوجد موسم حالي"} actions={u.can("club.edit") && <><Link className="btn btn-primary" href="/club/players/new?mode=new">➕ لاعب جديد</Link><Link className="btn btn-light" href="/club/renew">🔄 تجديد</Link><Link className="btn btn-light" href="/club/players/new?mode=transfer">⇄ انتقال / إعارة</Link></>} />
+      <Flash sp={sp} />
       {w ? (
         <div className="alert ok">فترة القيد مفتوحة: <strong>{w.label}</strong> حتى {fmtDate(w.endDate)}</div>
       ) : (
@@ -71,6 +78,22 @@ export default async function ClubHome() {
           👥 اللاعبون المقيدون هذا الموسم (معتمد + مُرسَل): <strong>{cap.used} / {cap.max}</strong>{cap.used >= cap.max ? " — اكتمل الحد، لا يمكن إرسال طلبات قيد جديدة" : ` — متبقٍ ${cap.max - cap.used}`}
         </div>
       )}
+      {cap && season && cap.used < 18 && (season.startDate <= today()) && (
+        <div className="alert warn mt">📋 قائمة الفريق الأول: الحد الأدنى للقيد في فترة التسجيل الأولى <strong>18 لاعبًا</strong> والحد الأقصى في الموسم <strong>30</strong> (المادة 18) — المقيد حاليًا {cap.used}</div>
+      )}
+      <div className="card mt" id="rules">
+        <div className="card-head"><h3>📜 اللائحة الداخلية للنادي (المادة 82)</h3>
+          {me?.st === "APPROVED" ? <span className="b b-green">معتمدة</span> : me?.st === "PENDING" ? <span className="b b-amber">بانتظار اعتماد اللجنة</span> : me?.st === "REJECTED" ? <span className="b b-red">مرفوضة</span> : <span className="b b-gray">لم تُرفع</span>}</div>
+        {me?.st === "REJECTED" && me.note && <div className="alert err">سبب الرفض: {me.note}</div>}
+        {me?.key && <p><a href={fileUrl(me.key)!} target="_blank" rel="noreferrer">📄 فتح اللائحة المرفوعة</a> <span className="muted" style={{ fontSize: ".8rem" }}>{fmtDateTime(me.at)}</span></p>}
+        {mustRules && me?.st !== "APPROVED" && <p className="danger-text" style={{ fontSize: ".9rem" }}>لا تُقبل طلبات قيد اللاعبين قبل اعتماد اللائحة الداخلية من لجنة القيد.</p>}
+        {u.can("club.edit") && (
+          <form action={uploadInternalReg} className="row" style={{ gap: ".5rem", flexWrap: "wrap", alignItems: "center" }}>
+            <input type="file" name="file" required accept="application/pdf,image/jpeg,image/png,image/webp" style={{ maxWidth: 260 }} />
+            {me?.st === "APPROVED" && <label className="check"><input type="checkbox" name="replace" value="1" required /> استبدال اللائحة المعتمدة بنسخة معدّلة</label>}
+            <Submit className="btn btn-sm btn-primary">{me?.key ? "رفع نسخة جديدة" : "رفع اللائحة"}</Submit>
+          </form>)}
+      </div>
       <div className="grid g2 mt">
         {quota.length > 0 && (
           <div className="card">

@@ -50,7 +50,7 @@ export async function loanEndJob() {
     const [later] = await db.select({ id: registrations.id }).from(registrations)
       .where(and(eq(registrations.playerId, r.playerId), eq(registrations.seasonId, season.id), gt(registrations.id, r.id), inArray(registrations.status, ["DRAFT", "SUBMITTED", "NEEDS_CORRECTION", "APPROVED"])));
     if (later) continue;
-    const cat = await categoryFor(p.dateOfBirth, season.startDate);
+    const cat = await categoryFor(p.dateOfBirth, season.startDate, p.id);
     await db.transaction(async (tx) => {
       const [nr] = await tx.insert(registrations).values({
         playerId: r.playerId, clubId: r.fromClubId!, seasonId: season.id, type: "LOAN_RETURN", status: "DRAFT", categoryId: cat?.id, fromClubId: r.clubId,

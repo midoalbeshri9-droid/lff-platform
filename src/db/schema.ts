@@ -144,6 +144,7 @@ export const divisions = pgTable("divisions", {
   id: serial("id").primaryKey(),
   name: text("name").notNull().unique(),
   level: integer("level").notNull().default(1), // 1 = الأعلى
+  isPro: boolean("is_pro").notNull().default(true), // م3: يطبق فيها نظام الاحتراف — أنديتها وحدها تبرم عقودًا وتعير (م51، م64)
   notes: text("notes"),
   isActive: boolean("is_active").notNull().default(true),
 });
@@ -153,6 +154,13 @@ export const clubs = pgTable("clubs", {
   divisionId: integer("division_id").references(() => divisions.id, { onDelete: "set null" }),
   code: text("code").unique(),
   name: text("name").notNull().unique(),
+  // م82: اللائحة الداخلية لشؤون اللاعبين — تعتمدها لجنة القيد قبل تسجيل لاعبي النادي
+  internalRegKey: text("internal_reg_key"),
+  internalRegStatus: text("internal_reg_status"), // PENDING | APPROVED | REJECTED
+  internalRegNote: text("internal_reg_note"),
+  internalRegAt: ts("internal_reg_at"),
+  tierChange: text("tier_change"), // م16–17: PROMOTED | RELEGATED (تحدده لجنة القيد في بداية الموسم)
+  tierChangeSeasonId: integer("tier_change_season_id"),
   fifaId: text("fifa_id"), // المعرّف الدولي في FIFA Connect
   nameEn: text("name_en"),
   shortName: text("short_name"),

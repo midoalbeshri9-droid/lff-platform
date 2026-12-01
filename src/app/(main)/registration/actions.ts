@@ -1,6 +1,7 @@
 "use server";
+import { assertLevelChange, regulationIssues, seniorLocked } from "@/lib/regulation";
 import { STAFF_ROLE, LICENSED_ROLES } from "@/lib/labels";
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, ne, desc } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
@@ -76,7 +77,11 @@ export async function decide(f: FormData) {
         if (r.originResponse === "OBJECTED") throw new UserError("النادي السابق معترض — اعتماد الطلب يحتاج تجاوز الشروط بقرار اللجنة");
       }
       await assertNotSuspended(r.playerId); // الإيقاف الإداري لا يتجاوزه أي خيار — يُرفع الإيقاف أولًا
-      if (!override) { await assertForeignQuota(id); await assertPlayerCap(id); }
+      if (!override) {
+        await assertForeignQuota(id); await assertPlayerCap(id);
+        const ri = await regulationIssues(id);
+        if (ri.length) throw new UserError(ri.join(" — ") + " — أو فعّل تجاوز الشروط بقرار اللجنة");
+      }
       // العقد جزء من طلب القيد (كما في FIFA Connect): يُعتمد معه
       const [ct] = await db.select().from(contracts).where(eq(contracts.registrationId, id));
       if (!override && contractRequired(p.professionalLevel) && ct?.status !== "SUBMITTED" && ct?.status !== "ACTIVE" && !(await runningContract(r.playerId, r.clubId)))
@@ -137,6 +142,10 @@ export async function editPlayer(f: FormData) {
       professionalLevel: (str(f, "professionalLevel") ?? "AMATEUR") as "AMATEUR", phone: str(f, "phone"), address: str(f, "address"), city: str(f, "city"),
       ...(f.has("medicalExamDate") ? { medicalExamDate: str(f, "medicalExamDate") } : {}),
     };
+    if (data.professionalLevel !== before.professionalLevel || (data.professionalLevel !== "AMATEUR" && data.dateOfBirth !== before.dateOfBirth)) {
+      const [cur] = await db.select({ c: registrations.clubId }).from(registrations).where(and(eq(registrations.playerId, id), eq(registrations.status, "APPROVED"))).orderBy(desc(registrations.id)).limit(1);
+      await assertLevelChange({ id, dateOfBirth: data.dateOfBirth, professionalLevel: before.professionalLevel }, data.professionalLevel, cur?.c ?? null);
+    }
     // تصحيح تاريخ الميلاد التقريبي يزيل علامة «يُستكمل»
     const fixedApprox = before.dateOfBirth !== data.dateOfBirth && before.notes?.includes("تاريخ الميلاد تقريبي")
       ? { notes: before.notes.replace(/\s*تاريخ الميلاد تقريبي \(السنة من رقم البطاقة\) — يُستكمل\s*/, "").trim() || null } : {};
@@ -201,6 +210,13 @@ export async function updateRegistrationMeta(f: FormData) {
   await attempt(`/registration/requests/${id}`, async () => {
     guard(await inScopeReg(u, id));
     await checkShirt(id, int(f, "shirtNumber"));
+    const catId = int(f, "categoryId");
+    const [cur] = await db.select({ r: registrations }).from(registrations).where(eq(registrations.id, id));
+    if (catId && catId !== cur.r.categoryId) {
+      const [c] = await db.select().from(ageCategories).where(eq(ageCategories.id, catId));
+      // م25: لا يُعاد من قُيّد في الأكابر بعد 18 لفئة أدنى
+      if (c?.maxAge != null && (await seniorLocked(cur.r.playerId))) throw new UserError("اللاعب سبق قيده في قائمة الأكابر بعد بلوغه 18 سنة — لا يُعاد لفئة أدنى (المادة 25)");
+    }
     await db.update(registrations).set({
       shirtNumber: int(f, "shirtNumber"),
       loanEndDate: str(f, "loanEndDate"), categoryId: int(f, "categoryId"), updatedAt: new Date(),
@@ -414,7 +430,7 @@ export async function saveDocType(f: FormData) {
 export async function saveRegSettings(f: FormData) {
   const u = await requireFedUser("reg.windows");
   await attempt("/registration/settings", async () => {
-    for (const k of ["require_origin_consent"]) {
+    for (const k of ["require_origin_consent", "require_internal_reg"]) {
       const v = bool(f, k) ? "1" : "0";
       await db.insert(settings).values({ key: k, value: v }).onConflictDoUpdate({ target: settings.key, set: { value: v } });
     }

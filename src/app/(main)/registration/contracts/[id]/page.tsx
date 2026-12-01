@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { contractIssues, promotedWarnings } from "@/lib/regulation";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -29,7 +30,7 @@ export default async function RegContract({ params, searchParams }: { params: Pr
   const words = Object.fromEntries(MONEY_KEYS.map((k) => [k, amountWords(c[k], c.currency)]));
   const miss = missingForSubmit(c);
   // تنبيهات للمراجع: هل تتسق الأرقام؟
-  const warn: string[] = [];
+  const warn: string[] = [...(await contractIssues(c)), ...(await promotedWarnings(c))];
   const months = monthsBetween(c.startDate, c.endDate);
   const sum = Number(c.monthlySalary ?? 0) * months + Number(c.signingBonus ?? 0);
   if (Number(c.totalValue) > 0 && Number(c.monthlySalary) > 0 && Math.abs(sum - Number(c.totalValue)) > Number(c.totalValue) * 0.05)

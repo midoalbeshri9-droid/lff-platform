@@ -28,7 +28,7 @@ export default async function Divisions({ searchParams }: { searchParams: SP }) 
           <table className="t no-num"><thead><tr><th>المستوى</th><th>الدرجة</th><th className="num">الأندية</th><th className="num">المسابقات</th><th className="num">الحكام والمراقبون</th><th>المديرون والموظفون</th><th>إدارة</th><th></th></tr></thead>
             <tbody>{dv.map((d) => (
               <tr key={d.id} className={d.isActive ? "" : "muted"}>
-                <td className="num">{d.level}</td><td><strong>{d.name}</strong></td>
+                <td className="num">{d.level}</td><td><strong>{d.name}</strong> {d.isPro ? <span className="b b-blue">محترفون</span> : <span className="b b-gray">هواة</span>}</td>
                 <td className="num">{n(cc, d.id)}</td><td className="num">{n(cm, d.id)}</td><td className="num">{n(co, d.id)}</td>
                 <td style={{ fontSize: ".85rem" }}>{mgrs.filter((m) => m.d === d.id).map((m) => `${m.name} (${ROLE_LABEL[m.role]})`).join("، ") || <Link href="/admin/users">+ إنشاء مدير</Link>}</td>
                 <td><div className="row" style={{ gap: ".3rem" }}><Link className="btn btn-sm btn-light" href={`/division/clubs?d=${d.id}`}>الأندية</Link><Link className="btn btn-sm btn-light" href={`/division/users?d=${d.id}`}>الحسابات</Link></div></td>
@@ -37,6 +37,8 @@ export default async function Divisions({ searchParams }: { searchParams: SP }) 
                     <Field label="الاسم"><input type="text" name="name" defaultValue={d.name} required /></Field>
                     <Field label="المستوى"><input type="number" name="level" defaultValue={d.level} min={1} /></Field>
                     <label className="check"><input type="checkbox" name="isActive" value="1" defaultChecked={d.isActive} /> فعّالة</label>
+                    <input type="hidden" name="isProSet" value="1" />
+                    <label className="check"><input type="checkbox" name="isPro" value="1" defaultChecked={d.isPro} /> يُطبق فيها الاحتراف (عقود ومحترفون وإعارة) — المادة 3</label>
                     <Submit className="btn btn-sm">حفظ</Submit></form></details></td>
               </tr>
             ))}
@@ -47,6 +49,8 @@ export default async function Divisions({ searchParams }: { searchParams: SP }) 
           <form action={saveDivision} className="form f3 mt">
             <Field label="الاسم"><input type="text" name="name" required placeholder="الدرجة الثانية" /></Field>
             <Field label="المستوى" hint="1 = الأعلى"><input type="number" name="level" defaultValue={dv.length + 1} min={1} /></Field>
+            <input type="hidden" name="isProSet" value="1" />
+            <label className="check" style={{ alignSelf: "end" }}><input type="checkbox" name="isPro" value="1" defaultChecked /> درجة محترفين</label>
             <div style={{ alignSelf: "end" }}><Submit>إضافة</Submit></div>
           </form>
         </details>

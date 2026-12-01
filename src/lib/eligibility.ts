@@ -1,4 +1,5 @@
 import "server-only";
+import { secondWindowReason } from "./regulation";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { registrations, players, ageCategories, competitions, suspensions, competitionSquads, seasons } from "@/db/schema";
@@ -56,6 +57,12 @@ export async function clubEligibility(clubId: number, competitionId: number, on:
     : [];
 
   const months = await medicalMonths();
+  // م27: لاعبو فترة التسجيل الثانية
+  const late = new Map<number, string>();
+  for (const { r } of regs) {
+    const why = await secondWindowReason(r, { id: comp.c.id, type: comp.c.type, legs: comp.c.legs }, on);
+    if (why) late.set(r.id, why);
+  }
   return regs
     .map(({ r, p, catName, catMax }) => {
       const reasons: string[] = [];
@@ -77,6 +84,7 @@ export async function clubEligibility(clubId: number, competitionId: number, on:
       const minYear = minBirthYear(comp.c.maxPlayerAge, comp.seasonStart);
       if (minYear && Number(p.dateOfBirth.slice(0, 4)) < minYear) reasons.push(`تجاوز سن المسابقة (${comp.c.maxPlayerAge} سنة فأقل — مواليد ${minYear} فما بعد)`);
       if (r.type === "LOAN" && r.loanEndDate && r.loanEndDate < on) reasons.push("انتهت مدة الإعارة");
+      if (late.has(r.id)) reasons.push(late.get(r.id)!);
       if (squadList && !squadList.has(p.id)) reasons.push("ليس ضمن قائمة الموسم للمسابقة");
       if (r.contractEnd && p.professionalLevel !== "AMATEUR" && r.contractEnd < on) reasons.push("انتهى العقد");
       return {

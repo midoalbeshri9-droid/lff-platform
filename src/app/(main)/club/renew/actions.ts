@@ -34,7 +34,7 @@ export async function bulkRenew(f: FormData) {
       const [last] = await db.select({ r: registrations }).from(registrations).innerJoin(seasons, eq(seasons.id, registrations.seasonId))
         .where(and(eq(registrations.playerId, pid), eq(registrations.status, "APPROVED"))).orderBy(desc(seasons.startDate)).limit(1);
       if (!last || last.r.clubId !== u.clubId) continue; // التجديد للاعبي النادي فقط — غيرهم انتقال
-      const cat = await categoryFor(p.dateOfBirth, season.startDate);
+      const cat = await categoryFor(p.dateOfBirth, season.startDate, pid);
       const regId = await db.transaction(async (tx) => {
         const [r] = await tx.insert(registrations).values({ playerId: pid, clubId: u.clubId, seasonId: season.id, type: "RENEWAL", status: "DRAFT", categoryId: cat?.id, shirtNumber: last.r.shirtNumber }).returning();
         // المستندات المعتمدة في القيد السابق تبقى (كما في FIFA Connect عند التجديد)
