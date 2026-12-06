@@ -25,7 +25,26 @@ export default async function Lists({ searchParams }: { searchParams: SP }) {
     <>
       <PageHead title="قوائم الفرق" sub="استخراج قائمة اللاعبين المعتمدين لكل نادٍ بعد انتهاء فترة القيد — بالأعمدة التي تختارها" />
       <Flash sp={sp} />
+      <form className="card" action="/print/final-list" target="_blank">
+        <h2>📋 القوائم النهائية (النموذج الرسمي)</h2>
+        <p className="muted" style={{ fontSize: ".85rem" }}>بنموذج لجنة أوضاع اللاعبين: شعار الاتحاد وشعار النادي، رقم البطاقة والاسم والجنسية وتاريخ الميلاد والغلالة، وخانة الاعتماد بالتاريخ. صفحة لكل نادٍ وفئة عمرية.</p>
+        <div className="form f4">
+          <Field label="الموسم"><select name="season" defaultValue={cur?.id}>{ss.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+          <Field label="الفئة العمرية"><select name="category"><option value="">كل الفئات</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+          <Field label="فترة التسجيل"><select name="window"><option value="1">الأولى</option><option value="2">الثانية</option></select></Field>
+          <Field label="تاريخ الاعتماد"><input type="date" name="date" defaultValue={new Date().toISOString().slice(0, 10)} /></Field>
+        </div>
+        <h3 className="mt">الأندية</h3>
+        <CheckAll name="club" label="كل الأندية" />
+        <div className="chk-grid mt">
+          {cl.map((c) => <label key={c.id} className="check"><input type="checkbox" name="club" value={c.id} /> {c.name} <small className="muted">({c.n})</small></label>)}
+        </div>
+        <div className="row mt"><label className="check"><input type="checkbox" name="stamp" value="1" /> إضافة الختم</label></div>
+        <div className="btn-row mt"><button className="btn btn-primary">🖨 عرض القوائم النهائية للطباعة / PDF</button></div>
+      </form>
+
       <form className="card" action="/print/roster" target="_blank">
+        <h2>كشوف مخصصة (أعمدة تختارها)</h2>
         <div className="form f3">
           <Field label="الموسم"><select name="season" defaultValue={cur?.id}>{ss.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
           <Field label="الفئة العمرية"><select name="category"><option value="">كل الفئات</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>

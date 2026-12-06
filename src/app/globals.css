@@ -168,9 +168,10 @@ table.t tr.danger td { background: var(--red-l); }
 /* ---------- النماذج ---------- */
 .form { display: grid; gap: .85rem 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .form.f3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.form.f4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .form.f1 { grid-template-columns: 1fr; }
 .form .full { grid-column: 1 / -1; }
-@media (max-width: 760px) { .form, .form.f3 { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .form, .form.f3, .form.f4 { grid-template-columns: 1fr; } }
 .field label { display: block; font-size: .84rem; color: var(--ink-2); margin-bottom: .25rem; font-weight: 600; }
 .field .hint { font-size: .78rem; color: var(--ink-3); }
 input[type=text], input[type=password], input[type=number], input[type=date], input[type=datetime-local], input[type=email], input[type=search], input[type=time], select, textarea {
