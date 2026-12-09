@@ -260,6 +260,7 @@ export const registrations = pgTable("registrations", {
   decidedAt: ts("decided_at"),
   decidedBy: text("decided_by"),
   decisionReason: text("decision_reason"),
+  corrections: jsonb("corrections").$type<{ key: string; label: string }[]>(), // النواقص التي حددتها اللجنة عند الإعادة
   verifyToken: uuid("verify_token").notNull().unique().default(sql`gen_random_uuid()`),
   correctionReminders: integer("correction_reminders").notNull().default(0), // تذكيرات النادي بالطلب المعاد للتصحيح
   cardPrintCount: integer("card_print_count").notNull().default(0),

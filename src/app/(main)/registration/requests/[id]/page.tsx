@@ -17,6 +17,8 @@ import { needsBasis, basisMissing } from "@/lib/regbasis";
 import { reviewDoc, approveAllDocs, decide, updateRegistrationMeta, endRegistration, originAction } from "../../actions";
 import { originHours, originDue, leftText } from "@/lib/registration";
 import { ContractBrief } from "@/components/EContract";
+import { DEFECTS, suggestDefects } from "@/lib/regDefects";
+import { missingForSubmit } from "@/lib/contracts";
 
 export default async function Review({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
   const u = await requireUser("reg.view");
@@ -36,6 +38,9 @@ export default async function Review({ params, searchParams }: { params: Promise
     .where(and(eq(registrations.playerId, p.id), ne(registrations.id, id))).orderBy(desc(registrations.id));
   const cats = await db.select().from(ageCategories).orderBy(ageCategories.sortOrder);
   const rules = ["SUBMITTED", "NEEDS_CORRECTION", "DRAFT"].includes(r.status) ? await regulationIssues(id) : [];
+  const sugg = suggestDefects({ missingDocs: missing.map((m) => m.name), basisMissing: needsBasis(p.professionalLevel, r.type) ? basisMissing(r) : [],
+    contractMissing: p.professionalLevel !== "AMATEUR" && r.type !== "LOAN_RETURN" && (!x.contract || missingForSubmit(x.contract).length > 0), noPhoto: !p.photoKey });
+  const prev = new Set((r.corrections ?? []).map((d) => d.key));
 
   return (
     <>
@@ -131,7 +136,18 @@ export default async function Review({ params, searchParams }: { params: Promise
               <h3>قرار اللجنة</h3>
               <form action={decide} className="stack">
                 <input type="hidden" name="id" value={id} />
-                <Field label="الملاحظة / السبب" hint="إلزامي عند الرفض أو الإعادة — يظهر للنادي"><textarea name="reason" /></Field>
+                <fieldset className="form-sec" style={{ margin: 0 }}>
+                  <legend>النواقص (اضغط لتحديدها عند الإعادة)</legend>
+                  {sugg.others.length > 0 && <input type="hidden" name="otherDocs" value={sugg.others.join("، ")} />}
+                  <div className="stack" style={{ gap: ".25rem" }}>
+                    {DEFECTS.map((d) => (
+                      <label key={d.key} className="check" style={{ fontSize: ".88rem" }}>
+                        <input type="checkbox" name="defect" value={d.key} defaultChecked={sugg.has(d.key) || prev.has(d.key)} /> {d.key === "OTHER_DOC" && sugg.others.length ? `مستندات ناقصة: ${sugg.others.join("، ")}` : d.label}
+                        {sugg.has(d.key) && <span className="b b-red" style={{ fontSize: ".7rem" }}>مكتشف</span>}
+                      </label>))}
+                  </div>
+                </fieldset>
+                <Field label="ملاحظة للنادي" hint="إلزامية عند الرفض — وعند الإعادة اختيارية إن حددت النواقص"><textarea name="reason" /></Field>
                 <label className="check"><input type="checkbox" name="override" /> تجاوز الشروط بقرار اللجنة (مستندات/اعتراض)</label>
                 <Submit name="decision" value="approve" className="btn btn-primary w100" confirm="اعتماد القيد ومنح رقم قيد؟">✓ اعتماد القيد</Submit>
                 <Submit name="decision" value="return" className="btn btn-gold w100">↩ إعادة للنادي للاستكمال</Submit>

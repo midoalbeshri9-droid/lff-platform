@@ -1,4 +1,5 @@
 "use server";
+import { DEFECTS } from "@/lib/regDefects";
 import { assertLevelChange, regulationIssues, seniorLocked } from "@/lib/regulation";
 import { STAFF_ROLE, LICENSED_ROLES } from "@/lib/labels";
 import { and, eq, inArray, ne, desc } from "drizzle-orm";
@@ -101,18 +102,22 @@ export async function decide(f: FormData) {
       });
       return `تم اعتماد القيد برقم ${number}`;
     }
-    if (!reason) throw new UserError("سبب القرار مطلوب ليظهر للنادي");
+    // النواقص المحددة بالضغط (عند الإعادة) — تُحفظ قائمةً يراها النادي وتُضاف لنص الملاحظة
+    const defects = decision === "return" ? f.getAll("defect").map(String).map((k) => DEFECTS.find((d) => d.key === k)).filter((d): d is (typeof DEFECTS)[number] => !!d)
+      .map(({ key, label }) => ({ key, label: key === "OTHER_DOC" && str(f, "otherDocs") ? `مستندات ناقصة: ${str(f, "otherDocs")}` : label })) : [];
+    if (!reason && !defects.length) throw new UserError(decision === "return" ? "حدد النواقص بالضغط عليها أو اكتب ملاحظة للنادي" : "سبب القرار مطلوب ليظهر للنادي");
+    const fullReason = defects.length ? `النواقص: ${defects.map((d) => d.label).join("، ")}${reason ? ` — ${reason}` : ""}` : reason!;
     if (!["SUBMITTED", "NEEDS_CORRECTION"].includes(r.status)) throw new UserError("لا يمكن اتخاذ قرار في هذه الحالة");
     const status = decision === "return" ? "NEEDS_CORRECTION" : "REJECTED";
     await db.transaction(async (tx) => {
-      await tx.update(registrations).set({ status, decisionReason: reason, decidedAt: new Date(), decidedBy: u.fullName, correctionReminders: 0, updatedAt: new Date() }).where(eq(registrations.id, id));
-      await logEvent(tx, id, u.fullName, status === "REJECTED" ? "رفض الطلب" : "إعادة للنادي للاستكمال", reason);
+      await tx.update(registrations).set({ status, decisionReason: reason || null, corrections: defects.length ? defects : null, decidedAt: new Date(), decidedBy: u.fullName, correctionReminders: 0, updatedAt: new Date() }).where(eq(registrations.id, id));
+      await logEvent(tx, id, u.fullName, status === "REJECTED" ? "رفض الطلب" : "إعادة للنادي للاستكمال", fullReason);
       await tx.update(contracts).set(status === "REJECTED"
         ? { status: "TERMINATED", terminatedAt: new Date(), terminationReason: "رُفض طلب القيد", updatedAt: new Date() }
-        : { status: "RETURNED", returnNote: reason, updatedAt: new Date() })
+        : { status: "RETURNED", returnNote: fullReason, updatedAt: new Date() })
         .where(and(eq(contracts.registrationId, id), eq(contracts.status, "SUBMITTED")));
-      await notifyClub(r.clubId, status === "REJECTED" ? "رُفض طلب قيد" : "طلب قيد يحتاج استكمال", `${p.fullName}: ${reason}`, `/club/registrations/${id}`, tx);
-      await audit(u, status === "REJECTED" ? "رفض طلب" : "إعادة طلب", "Registration", id, reason, tx);
+      await notifyClub(r.clubId, status === "REJECTED" ? "رُفض طلب قيد" : "طلب قيد يحتاج استكمال", `${p.fullName}: ${fullReason}`, `/club/registrations/${id}`, tx);
+      await audit(u, status === "REJECTED" ? "رفض طلب" : "إعادة طلب", "Registration", id, fullReason, tx);
     });
     return status === "REJECTED" ? "تم رفض الطلب وإبلاغ النادي" : "أُعيد الطلب للنادي للاستكمال";
   });

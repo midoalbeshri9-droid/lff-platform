@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { defectWhere } from "@/lib/regDefects";
 import { regulationIssues } from "@/lib/regulation";
 import { requireClubUser } from "@/lib/auth";
 import { loadRegistration } from "@/lib/regview";
@@ -53,6 +54,17 @@ export default async function ClubReg({ params, searchParams }: { params: Promis
     <>
       <PageHead title={`طلب ${r.number ? "قيد " + r.number : "#" + r.id}`} crumbs={[["الطلبات", "/club/requests"], [p.fullName]]} />
       <Flash sp={sp} />
+      {r.status === "NEEDS_CORRECTION" && (r.corrections?.length ?? 0) > 0 && (
+        <div className="card" style={{ borderInlineStart: "4px solid var(--red)" }}>
+          <h2 style={{ marginTop: 0 }}>🔧 النواقص التي حددتها لجنة القيد ({r.corrections!.length})</h2>
+          <ol style={{ margin: 0, lineHeight: 2 }}>{r.corrections!.map((d) => {
+            const w = defectWhere(d.key);
+            return <li key={d.key}><strong>{d.label}</strong> — <a href={w === "#file" ? "#docs" : w}>{w === "/club/finance" ? "المالية" : w === "#contract" ? "العقد" : w === "#file" ? "المستندات" : "استكمال"} ←</a></li>;
+          })}</ol>
+          {r.decisionReason && <p style={{ marginBottom: 0 }}><strong>ملاحظة اللجنة:</strong> {r.decisionReason}</p>}
+          <p className="muted" style={{ fontSize: ".82rem", marginBottom: 0 }}>بعد الاستكمال أعد إرسال الطلب من أسفل الصفحة.</p>
+        </div>
+      )}
       {rules.length > 0 && <div className="alert warn">⚖ مخالفات لائحة أوضاع اللاعبين وانتقالاتهم:<ul style={{ margin: ".3rem 0 0" }}>{rules.map((w) => <li key={w}>{w}</li>)}</ul></div>}
       <div className="grid g-side">
         <div>
@@ -86,7 +98,7 @@ export default async function ClubReg({ params, searchParams }: { params: Promis
             </div>
           )}
 
-          <div className="card">
+          <div className="card" id="docs">
             <div className="card-head"><h2>المستندات</h2>{missing.length > 0 && <span className="b b-red">ناقص {missing.length}</span>}</div>
             {x.required.map((t) => {
               const has = x.docs.filter((d) => d.d.documentTypeId === t.id);
@@ -128,7 +140,7 @@ export default async function ClubReg({ params, searchParams }: { params: Promis
           </div>
 
           {editable && (
-            <details className="box card" open={r.status === "NEEDS_CORRECTION"}>
+            <details className="box card" id="data" open={r.status === "NEEDS_CORRECTION"}>
               <summary>تعديل بيانات اللاعب والطلب</summary>
               {limited && <p className="muted">بيانات الهوية تعدّلها لجنة القيد فقط لأن اللاعب سبق اعتماده. يمكنك تعديل الاتصال والمركز والصورة.</p>}
               <form action={updateDraft} className="form mt">

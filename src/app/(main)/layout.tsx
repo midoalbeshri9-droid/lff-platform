@@ -108,6 +108,7 @@ async function buildNav(u: CurrentUser): Promise<NavItem[]> {
         "sep",
         ...(u.can("reg.lists") ? [{ label: "📋 قوائم الفرق والقوائم النهائية", href: "/registration/lists" }] : []),
         { label: "📊 تقارير القيد", href: "/registration/reports" },
+        ...(u.can("reg.edit") ? [{ label: "↪ ترحيل القيود للموسم الجديد", href: "/registration/rollover" }] : []),
         ...(u.can("reg.edit") ? [{ label: "🌐 أرقام FIFA ID", href: "/registration/fifa-ids" }] : []),
         ...(u.can("reg.edit") ? [{ label: "🔀 السجلات المكررة", href: "/registration/duplicates" }] : []),
         { label: "📋 ملاحظات البيانات", href: "/data-notes?tab=REG", badge: sc ? 0 : await count(db.select({ n }).from(dataNotes).where(and(eq(dataNotes.scope, "REG"), eq(dataNotes.status, "OPEN")))) },
