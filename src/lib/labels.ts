@@ -118,6 +118,10 @@ export const OBSERVER_TYPES = ["COMMISSIONER", "REF_OBSERVER"] as const;
 export const REFEREE_TYPE_INPUT: Record<string, string> = { REFEREE: "حكم ساحة", ASSISTANT: "حكم مساعد", VAR: "حكم فيديو" };
 /** الأنواع المعروضة عند الإضافة (المراقب نوع واحد) */
 export const OFFICIAL_TYPE_INPUT: Record<string, string> = { REFEREE: "حكم ساحة", ASSISTANT: "حكم مساعد", VAR: "حكم فيديو", COMMISSIONER: "مراقب مباراة" };
+/** الاتحادات الفرعية (المناطق) التي ينتمي إليها الحكم أو المراقب */
+export const REGIONS = ["الغربية", "طرابلس", "مصراتة", "خليج سرت", "بنغازي", "الجبل الأخضر", "طبرق", "الجنوبية"] as const;
+export const regionLabel = (r: string | null | undefined) => (r ? `منطقة ${r}` : null);
+
 export const OFFICIAL_GRADE: Record<string, string> = {
   INTERNATIONAL: "دولي (FIFA)",
   ELITE: "نخبة (Elite)",

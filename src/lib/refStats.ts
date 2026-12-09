@@ -7,7 +7,7 @@ import { OBSERVER_TYPES } from "./labels";
 import type { Scope } from "./scope";
 
 export type RefRow = {
-  id: number; name: string; type: string; grade: string; status: string; fitness: string; licenseExpiry: string | null; city: string | null;
+  id: number; name: string; type: string; grade: string; status: string; fitness: string; licenseExpiry: string | null; city: string | null; region: string | null; asAR1: number; asAR2: number;
   asRef: number; asAR: number; asFourth: number; asVar: number; total: number;
   home: number; draw: number; away: number; yellows: number; reds: number; pens: number;
   avgEval: number | null; evals: number; lastMatch: Date | null; clubs: number; topClub: { name: string; n: number } | null;
@@ -47,7 +47,8 @@ export async function refereeStats(seasonId: number, sc: Scope | null, competiti
     const playedRef = refM.filter((x) => played(x.m)).length;
     const last = mine.map((x) => x.m.kickoff).filter((d): d is Date => !!d && new Date(d) <= new Date()).sort((p, q) => +new Date(q) - +new Date(p))[0] ?? null;
     return {
-      id: o.id, name: o.fullName, type: o.type, grade: o.grade, status: o.status, fitness: o.fitness, licenseExpiry: o.licenseExpiry, city: o.city,
+      id: o.id, name: o.fullName, type: o.type, grade: o.grade, status: o.status, fitness: o.fitness, licenseExpiry: o.licenseExpiry, city: o.city, region: o.region,
+      asAR1: mine.filter((x) => x.x.role === "AR1").length, asAR2: mine.filter((x) => x.x.role === "AR2").length,
       asRef: refM.length, asAR: mine.filter((x) => x.x.role === "AR1" || x.x.role === "AR2").length, asFourth: mine.filter((x) => x.x.role === "FOURTH").length,
       asVar: mine.filter((x) => x.x.role === "VAR").length, total: mine.length,
       home: done.filter((x) => x.m.homeScore! > x.m.awayScore!).length, draw: done.filter((x) => x.m.homeScore === x.m.awayScore).length, away: done.filter((x) => x.m.homeScore! < x.m.awayScore!).length,

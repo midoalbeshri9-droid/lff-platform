@@ -75,7 +75,7 @@ export async function runChecks(scope: "REG" | "COMP" | "REF" | "ALL", sc?: Scop
     out.push({ key: "ref-grade", scope: "REF", level: "high", title: "حكام بلا درجة تحكيمية", hint: "أُضيفوا من كشوف التكليفات بدرجة «غير محددة» — حدّد الدرجة من ملف الحكم.",
       items: os.filter((o) => o.grade === "UNSET").map((o) => oi(o)) });
     out.push({ key: "ref-data", scope: "REF", level: "mid", title: "حكام ببيانات ناقصة", hint: "أكمل من ملف الحكم: الهاتف، المدينة، تاريخ الميلاد، رقم الرخصة.",
-      items: os.map((o) => ({ o, miss: [!o.phone && "الهاتف", !o.city && "المدينة", !o.dateOfBirth && "تاريخ الميلاد", !o.licenseNo && "الرخصة"].filter(Boolean) }))
+      items: os.map((o) => ({ o, miss: [!o.phone && "الهاتف", !o.city && "المدينة", !o.dateOfBirth && "تاريخ الميلاد", !o.licenseNo && "رقم العضوية", !o.region && "الاتحاد الذي ينتمي إليه"].filter(Boolean) }))
         .filter((x) => x.miss.length).map((x) => oi(x.o, "ينقص: " + x.miss.join("، "))) });
     out.push({ key: "ref-fifa", scope: "REF", level: "low", title: "حكام بلا معرّف FIFA Connect", hint: "المعرّف الدولي يربط الحكم بسجله في FIFA Connect.",
       items: os.filter((o) => !o.fifaId?.trim()).map((o) => oi(o)) });

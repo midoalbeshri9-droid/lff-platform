@@ -533,10 +533,11 @@ export const officials = pgTable("officials", {
   grade: officialGradeEnum("grade").notNull().default("THIRD"),
   fifaId: text("fifa_id"), // المعرّف الدولي في FIFA Connect
   city: text("city"),
+  region: text("region"), // الاتحاد الفرعي/المنطقة التي ينتمي إليها (REGIONS في labels)
   phone: text("phone"),
   email: text("email"),
   dateOfBirth: d("date_of_birth"),
-  licenseNo: text("license_no"),
+  licenseNo: text("license_no"), // يظهر في الواجهة «رقم العضوية»
   licenseExpiry: d("license_expiry"),
   fitness: fitnessEnum("fitness").notNull().default("NOT_TESTED"),
   lastTestAt: d("last_test_at"),

@@ -225,6 +225,12 @@ export async function migrate() {
       "— بقي بعقد معتمد:", ((kept as unknown as { rows: { n: number }[] }).rows?.[0]?.n) ?? 0);
     await db.insert(s.settings).values({ key: "mig_reg_art8", value: "1" });
   }
+  // 27) الاتحاد (المنطقة) للحكام والمراقبين: المراقبون مسجّلة فروعهم في خانة المدينة من الكشف — تُنقل للاتحاد مرة واحدة
+  const [m27] = await db.select().from(s.settings).where(eq(s.settings.key, "mig_official_region"));
+  if (!m27) {
+    await db.execute(sql`update officials set region = city where region is null and city in ('الغربية','طرابلس','مصراتة','خليج سرت','بنغازي','الجبل الأخضر','طبرق','الجنوبية')`);
+    await db.insert(s.settings).values({ key: "mig_official_region", value: "1" });
+  }
   console.log("✓ اكتمل ترحيل البيانات");
 }
 

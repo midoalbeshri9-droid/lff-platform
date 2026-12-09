@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { scopeOf } from "@/lib/scope";
 import { getCurrentSeason } from "@/lib/registration";
 import { refereeStats, type RefRow } from "@/lib/refStats";
-import { OFFICIAL_TYPE, OFFICIAL_GRADE, FITNESS, OFFICIAL_STATUS } from "@/lib/labels";
+import { OFFICIAL_TYPE, OFFICIAL_GRADE, FITNESS, OFFICIAL_STATUS, REGIONS } from "@/lib/labels";
 import { fmtDate, today } from "@/lib/util";
 import { PageHead, Badge, Empty, Kpi, type SP } from "@/components/ui";
 
@@ -14,7 +14,9 @@ export const metadata = { title: "إحصاءات الحكام" };
 
 const SORTS: Record<string, [string, (r: RefRow) => number]> = {
   total: ["إجمالي المباريات", (r) => r.total],
-  ref: ["مباريات حكم ساحة", (r) => r.asRef],
+  ref: ["حكم ساحة", (r) => r.asRef],
+  ar: ["حكم مساعد", (r) => r.asAR],
+  fourth: ["حكم رابع", (r) => r.asFourth],
   eval: ["متوسط التقييم", (r) => r.avgEval ?? -1],
   ypm: ["إنذارات/مباراة", (r) => r.ypm ?? -1],
   reds: ["الطرد", (r) => r.reds],
@@ -37,7 +39,7 @@ export default async function RefStats({ searchParams }: { searchParams: SP }) {
   const active = rows.filter((r) => r.status === "ACTIVE");
   const refs = active.filter((r) => r.type === "REFEREE");
   const sortKey = sp.sort && sp.sort in SORTS ? sp.sort : "total";
-  const list = (sp.type ? rows.filter((r) => r.type === sp.type) : rows).filter((r) => sp.all || r.status === "ACTIVE" || r.total > 0)
+  const list = (sp.type ? rows.filter((r) => r.type === sp.type) : rows).filter((r) => !sp.region || r.region === sp.region).filter((r) => sp.all || r.status === "ACTIVE" || r.total > 0)
     .sort((a, b) => SORTS[sortKey][1](b) - SORTS[sortKey][1](a) || a.name.localeCompare(b.name, "ar"));
   const avgLoad = active.length ? Math.round((active.reduce((s, r) => s + r.total, 0) / active.length) * 10) / 10 : 0;
   const idle = active.filter((r) => r.total === 0);
@@ -55,6 +57,7 @@ export default async function RefStats({ searchParams }: { searchParams: SP }) {
         <div className="field"><label>الموسم</label><select name="season" defaultValue={String(seasonId)}>{ss.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
         <div className="field"><label>المسابقة</label><select name="competition" defaultValue={sp.competition ?? ""}><option value="">كل المسابقات</option>{comps.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
         <div className="field"><label>النوع</label><select name="type" defaultValue={sp.type ?? ""}><option value="">الكل</option><option value="REFEREE">حكم ساحة</option><option value="ASSISTANT">حكم مساعد</option><option value="VAR">حكم فيديو</option></select></div>
+        <div className="field"><label>الاتحاد</label><select name="region" defaultValue={sp.region ?? ""}><option value="">الكل</option>{REGIONS.map((r) => <option key={r} value={r}>منطقة {r}</option>)}</select></div>
         <button className="btn btn-light">عرض</button>
       </form>
 
@@ -88,17 +91,29 @@ export default async function RefStats({ searchParams }: { searchParams: SP }) {
       </div>
 
       <div className="card table-wrap mt">
+        <h2>المهام حسب الاتحاد (المنطقة)</h2>
+        <table className="t no-num"><thead><tr><th>الاتحاد</th><th className="num">الحكام</th><th className="num">حكم ساحة</th><th className="num">مساعد</th><th className="num">حكم رابع</th><th className="num">فيديو</th><th className="num">المجموع</th></tr></thead>
+          <tbody>{[...REGIONS, null].map((g) => {
+            const rr = rows.filter((r) => (g ? r.region === g : !r.region) && (!sp.type || r.type === sp.type));
+            if (!rr.length) return null;
+            const S = (f: (r: RefRow) => number) => rr.reduce((x, r) => x + f(r), 0);
+            return <tr key={g ?? "-"}><td>{g ? <Link href={q("region", g)}>منطقة {g}</Link> : <span className="muted">غير محدد</span>}</td><td className="num">{rr.length}</td><td className="num">{S((r) => r.asRef)}</td><td className="num">{S((r) => r.asAR)}</td><td className="num">{S((r) => r.asFourth)}</td><td className="num">{S((r) => r.asVar)}</td><td className="num"><strong>{S((r) => r.total)}</strong></td></tr>;
+          })}</tbody></table>
+      </div>
+
+      <div className="card table-wrap mt">
         <div className="card-head"><h2>جدول الحكام</h2>
           <div className="tag-list">{Object.entries(SORTS).map(([k, [l]]) => <Link key={k} className={`b ${sortKey === k ? "b-blue" : "b-gray"}`} href={q("sort", k)}>{l}</Link>)}</div></div>
         {list.length === 0 ? <Empty>لا يوجد</Empty> : (
           <table className="t">
-            <thead><tr><th>الحكم</th><th>الدرجة</th><th title="حكم ساحة / مساعد / رابع / فيديو">التعيينات</th><th title="فوز المضيف / تعادل / فوز الضيف في مبارياته كحكم ساحة">النتائج م/ت/ض</th>
+            <thead><tr><th>الحكم</th><th>الدرجة</th><th className="num">حكم ساحة</th><th className="num">مساعد أول</th><th className="num">مساعد ثانٍ</th><th className="num">حكم رابع</th><th className="num">فيديو</th><th className="num">المجموع</th><th title="فوز المضيف / تعادل / فوز الضيف في مبارياته كحكم ساحة">النتائج م/ت/ض</th>
               <th>إنذارات</th><th>إنذار/مباراة</th><th>طرد</th><th>ركلات جزاء</th><th>التقييم</th><th>آخر مباراة</th><th>أكثر نادٍ</th><th>الجاهزية</th></tr></thead>
             <tbody>{list.map((r) => (
               <tr key={r.id}>
-                <td><Link href={`/referees/${r.id}`}><strong>{r.name}</strong></Link><div className="muted" style={{ fontSize: ".75rem" }}>{OFFICIAL_TYPE[r.type]}{r.city ? ` — ${r.city}` : ""}</div></td>
+                <td><Link href={`/referees/${r.id}`}><strong>{r.name}</strong></Link><div className="muted" style={{ fontSize: ".75rem" }}>{OFFICIAL_TYPE[r.type]}{r.region ? ` — منطقة ${r.region}` : r.city ? ` — ${r.city}` : ""}</div></td>
                 <td style={{ fontSize: ".8rem" }}>{OFFICIAL_GRADE[r.grade]}</td>
-                <td className="num"><strong>{r.total}</strong><div className="muted" style={{ fontSize: ".72rem" }}>{r.asRef}/{r.asAR}/{r.asFourth}/{r.asVar}</div></td>
+                <td className="num">{r.asRef || ""}</td><td className="num">{r.asAR1 || ""}</td><td className="num">{r.asAR2 || ""}</td><td className="num">{r.asFourth || ""}</td><td className="num">{r.asVar || ""}</td>
+                <td className="num"><strong>{r.total}</strong></td>
                 <td className="num" style={{ fontSize: ".85rem" }}>{r.asRef ? `${r.home}/${r.draw}/${r.away}` : "—"}</td>
                 <td className="num">{r.asRef ? r.yellows : "—"}</td>
                 <td className={`num ${r.ypm != null && leagueYpm != null && r.ypm > leagueYpm * 1.5 ? "danger-text" : ""}`}>{r.ypm ?? "—"}</td>

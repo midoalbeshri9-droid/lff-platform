@@ -5,7 +5,7 @@ import { officials, officialTests, assignments, matches, clubs, users } from "@/
 import { scopeOf, compIn, officialIn, guard, guardPage, inScopeOfficial, inScopeMatch } from "@/lib/scope";
 import { requireUser } from "@/lib/auth";
 import { audit, notifyOfficial } from "@/lib/audit";
-import { ASSIGN_ROLE, OBSERVER_ROLES, OBSERVER_TYPES } from "@/lib/labels";
+import { ASSIGN_ROLE, OBSERVER_ROLES, OBSERVER_TYPES, REGIONS } from "@/lib/labels";
 import { checkAssignment } from "@/lib/assign";
 import { attempt, str, req, int, bool, UserError, reqEmail, reqPhone } from "@/lib/util";
 import { ensureUniqueContact, sentMsg } from "@/lib/users";
@@ -26,7 +26,7 @@ export async function saveOfficial(f: FormData) {
     if ((OBSERVER_TYPES as readonly string[]).includes(str(f, "type") ?? "")) throw new UserError("يُضاف مراقب المباراة من صفحة «مراقبو المباريات» في لجنة المسابقات");
     const data = {
       fullName: req(f, "fullName", "الاسم"), type: str(f, "type") as "REFEREE", grade: (str(f, "grade") ?? "THIRD") as "THIRD",
-      city: str(f, "city"), phone: str(f, "phone"), email: str(f, "email"), dateOfBirth: str(f, "dateOfBirth"),
+      city: str(f, "city"), region: (REGIONS as readonly string[]).includes(str(f, "region") ?? "") ? str(f, "region") : null, phone: str(f, "phone"), email: str(f, "email"), dateOfBirth: str(f, "dateOfBirth"),
       licenseNo: str(f, "licenseNo"), licenseExpiry: str(f, "licenseExpiry"), notes: str(f, "notes"),
       // مدير الدرجة يسجل حكام درجته فقط؛ والاتحاد يحدد الدرجة أو يتركها للقائمة الاتحادية
       divisionId: u.divisionId ?? int(f, "divisionId"),

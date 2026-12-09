@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { TrendChart } from "@/components/Sparkline";
 import { notFound } from "next/navigation";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { officials, officialTests, assignments, matches, clubs, evaluations, users , divisions } from "@/db/schema";
+import { officials, officialTests, assignments, matches, clubs, evaluations, users, divisions, seasons, competitions } from "@/db/schema";
 import { scopeOf, compIn, officialIn, guard, guardPage, inScopeOfficial, inScopeMatch } from "@/lib/scope";
 import { requireUser } from "@/lib/auth";
-import { OFFICIAL_TYPE, REFEREE_TYPE_INPUT, OBSERVER_TYPES, OFFICIAL_GRADE, FITNESS, OFFICIAL_STATUS, ASSIGN_ROLE, ASSIGN_STATUS } from "@/lib/labels";
+import { OFFICIAL_TYPE, REFEREE_TYPE_INPUT, OBSERVER_TYPES, OFFICIAL_GRADE, FITNESS, OFFICIAL_STATUS, ASSIGN_ROLE, ASSIGN_STATUS, REGIONS } from "@/lib/labels";
 import { fmtDate, fmtDateTime, today } from "@/lib/util";
 import { PageHead, Flash, Badge, Field, Options, type SP } from "@/components/ui";
 import { Submit } from "@/components/Client";
@@ -30,6 +30,15 @@ export default async function Official({ params, searchParams }: { params: Promi
     u.can("ref.evals") ? db.select().from(evaluations).where(eq(evaluations.officialId, id)) : Promise.resolve([]),
     db.select().from(users).where(eq(users.officialId, id)),
   ]);
+  // توزيع المهام حسب الموسم والمسابقة (التعيينات المعتمدة فقط)
+  const roles = await db.select({ season: seasons.name, start: seasons.startDate, comp: competitions.name, role: assignments.role, n: sql<number>`count(*)::int`,
+      played: sql<number>`sum(case when ${matches.status} in ('PLAYED','FORFEIT') or ${matches.reportStatus} = 'APPROVED' then 1 else 0 end)::int` })
+    .from(assignments).innerJoin(matches, eq(matches.id, assignments.matchId)).innerJoin(competitions, eq(competitions.id, matches.competitionId)).innerJoin(seasons, eq(seasons.id, competitions.seasonId))
+    .where(and(eq(assignments.officialId, id), eq(assignments.status, "APPROVED"))).groupBy(seasons.name, seasons.startDate, competitions.name, assignments.role).orderBy(desc(seasons.startDate), competitions.name);
+  const RCOLS = ["REFEREE", "AR1", "AR2", "FOURTH", "VAR"] as const;
+  const usedCols = RCOLS.filter((r) => roles.some((x) => x.role === r));
+  const roleRows = [...new Map(roles.map((x) => [`${x.season}|${x.comp}`, { season: x.season, comp: x.comp }])).values()];
+  const cell = (s: string, c: string, r: string) => roles.find((x) => x.season === s && x.comp === c && x.role === r);
   const sub = evs.filter((e) => e.isSubmitted);
   const avg = sub.length ? sub.reduce((s, e) => s + e.score, 0) / sub.length : null;
   // مدير الدرجة يعدّل حكام درجته فقط، ويطّلع على القائمة الاتحادية دون تعديل
@@ -37,13 +46,13 @@ export default async function Official({ params, searchParams }: { params: Promi
   const dv = u.divisionId ? [] : await db.select().from(divisions).orderBy(divisions.level);
   return (
     <>
-      <PageHead title={o.fullName} sub={<>{OFFICIAL_TYPE[o.type]} — {OFFICIAL_GRADE[o.grade]} — <Badge v={OFFICIAL_STATUS[o.status]} /> <Badge v={FITNESS[o.fitness]} /></>} crumbs={[["الحكام", "/referees"], [o.fullName]]} />
+      <PageHead title={o.fullName} sub={<>{OFFICIAL_TYPE[o.type]} — {OFFICIAL_GRADE[o.grade]}{o.region ? ` — منطقة ${o.region}` : ""}{o.licenseNo ? ` — عضوية رقم ${o.licenseNo}` : ""} — <Badge v={OFFICIAL_STATUS[o.status]} /> <Badge v={FITNESS[o.fitness]} /></>} crumbs={[["الحكام", "/referees"], [o.fullName]]} />
       <Flash sp={sp} />
       <div className="grid g4">
         <div className="kpi"><div className="v">{asg.filter((x) => x.x.status === "APPROVED").length}</div><div className="l">تعيينات معتمدة</div></div>
         <div className="kpi ink"><div className="v">{avg?.toFixed(2) ?? "—"}</div><div className="l">متوسط التقييم ({sub.length})</div></div>
         <div className="kpi gold"><div className="v">{fmtDate(o.lastTestAt)}</div><div className="l">آخر اختبار لياقة</div></div>
-        <div className={`kpi ${o.licenseExpiry && o.licenseExpiry < today() ? "red" : ""}`}><div className="v" style={{ fontSize: "1.3rem" }}>{fmtDate(o.licenseExpiry)}</div><div className="l">انتهاء الرخصة</div></div>
+        <div className={`kpi ${o.licenseExpiry && o.licenseExpiry < today() ? "red" : ""}`}><div className="v" style={{ fontSize: "1.3rem" }}>{fmtDate(o.licenseExpiry)}</div><div className="l">انتهاء العضوية</div></div>
       </div>
       {u.can("ref.evals") && sub.length > 0 && (() => {
         const pts = sub.map((e) => ({ e, k: asg.find((x) => x.m.id === e.matchId) })).sort((a, b) => (a.k?.m.kickoff?.getTime() ?? 0) - (b.k?.m.kickoff?.getTime() ?? 0))
@@ -56,6 +65,15 @@ export default async function Official({ params, searchParams }: { params: Promi
             <TrendChart points={pts} />
           </div>);
       })()}
+      <div className="card table-wrap mt"><h3>📊 المهام حسب الدور</h3>
+        {roleRows.length === 0 ? <p className="muted">لا توجد تعيينات معتمدة</p> : (
+          <table className="t no-num"><thead><tr><th>الموسم</th><th>المسابقة</th>{usedCols.map((r) => <th key={r} className="num">{ASSIGN_ROLE[r]}</th>)}<th className="num">المجموع</th></tr></thead>
+            <tbody>{roleRows.map(({ season, comp }) => {
+              const tot = usedCols.reduce((s, r) => s + (cell(season, comp, r)?.n ?? 0), 0);
+              return <tr key={season + comp}><td>{season}</td><td>{comp}</td>{usedCols.map((r) => { const c = cell(season, comp, r); return <td key={r} className="num">{c ? <><strong>{c.n}</strong>{c.played < c.n && <div className="muted" style={{ fontSize: ".72rem" }}>لُعبت {c.played}</div>}</> : ""}</td>; })}<td className="num"><strong>{tot}</strong></td></tr>;
+            })}
+              {roleRows.length > 1 && <tr className="hl"><td colSpan={2}><strong>المجموع</strong></td>{usedCols.map((r) => <td key={r} className="num"><strong>{roles.filter((x) => x.role === r).reduce((s, x) => s + x.n, 0)}</strong></td>)}<td className="num"><strong>{roles.reduce((s, x) => s + x.n, 0)}</strong></td></tr>}</tbody></table>)}
+      </div>
       <div className="grid g-side mt">
         <div>
           <div className="card table-wrap"><h3>التعيينات</h3>
@@ -116,10 +134,11 @@ export default async function Official({ params, searchParams }: { params: Promi
                 <Field label="الدرجة"><select name="grade" defaultValue={o.grade}><Options map={OFFICIAL_GRADE} /></select></Field>
                 {!u.divisionId && <Field label="قائمة الدوري" hint="فارغ = القائمة الاتحادية (متاح لكل الدرجات)"><select name="divisionId" defaultValue={o.divisionId ?? ""}><option value="">— الاتحادية —</option>{dv.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>}
                 <Field label="المدينة"><input type="text" name="city" defaultValue={o.city ?? ""} /></Field>
+                <Field label="الاتحاد الذي ينتمي إليه"><select name="region" defaultValue={o.region ?? ""}><option value="">—</option>{REGIONS.map((r) => <option key={r} value={r}>منطقة {r}</option>)}</select></Field>
                 <Field label="الهاتف"><input type="text" name="phone" defaultValue={o.phone ?? ""} dir="ltr" /></Field>
                 <Field label="البريد"><input type="email" name="email" defaultValue={o.email ?? ""} dir="ltr" /></Field>
                 <Field label="الميلاد"><input type="date" name="dateOfBirth" defaultValue={o.dateOfBirth ?? ""} /></Field>
-                <Field label="رقم الرخصة"><input type="text" name="licenseNo" defaultValue={o.licenseNo ?? ""} /></Field>
+                <Field label="رقم العضوية"><input type="text" name="licenseNo" defaultValue={o.licenseNo ?? ""} /></Field>
                 <Field label="انتهاء الرخصة"><input type="date" name="licenseExpiry" defaultValue={o.licenseExpiry ?? ""} /></Field>
                 <Submit>حفظ</Submit>
               </form>
