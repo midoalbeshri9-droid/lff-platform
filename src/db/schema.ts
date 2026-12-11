@@ -12,7 +12,7 @@ const d = (n: string) => date(n, { mode: "string" });
 // ======================= المستخدمون والصلاحيات =======================
 export const roleEnum = pgEnum("role", [
   "ADMIN", "PRESIDENT", "SECRETARY_GENERAL",
-  "REG_HEAD", "REG_STAFF", "COMP_HEAD", "COMP_STAFF", "REF_HEAD", "REF_STAFF",
+  "REG_HEAD", "REG_STAFF", "CONTRACT_CLERK", "COMP_HEAD", "COMP_STAFF", "REF_HEAD", "REF_STAFF",
   "CLUB_MANAGER", "CLUB_EMPLOYEE", "CLUB_VIEWER", "REFEREE", "OBSERVER", "FIN_HEAD", "FIN_STAFF", "SEC_STAFF", "DIV_MANAGER", "DIV_STAFF",
 ]);
 
@@ -770,6 +770,9 @@ export const contracts = pgTable("contracts", {
   feeChargeId: integer("fee_charge_id"),
   terminatedAt: ts("terminated_at"),
   terminationReason: text("termination_reason"),
+  source: text("source"), // FIFA: أدخله موظف إدخال العقود من منظومة FIFA Connect
+  fifaRef: text("fifa_ref"), // رقم/مرجع العقد في FIFA Connect
+  enteredBy: text("entered_by"),
   createdAt: ts("created_at").notNull().defaultNow(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });

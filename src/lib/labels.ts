@@ -8,6 +8,7 @@ export const ROLE_LABEL: Record<string, string> = {
   SECRETARY_GENERAL: "الأمين العام",
   REG_HEAD: "رئيس لجنة القيد",
   REG_STAFF: "موظف لجنة القيد",
+  CONTRACT_CLERK: "موظف إدخال العقود",
   COMP_HEAD: "رئيس لجنة المسابقات",
   COMP_STAFF: "موظف لجنة المسابقات",
   REF_HEAD: "رئيس لجنة الحكام",
@@ -242,7 +243,7 @@ export const FEE_CODES: Record<string, string> = {
 
 export const COMMITTEE: Record<string, string> = { BOARD: "مجلس الإدارة", SEC: "الأمانة العامة", REG: "لجنة القيد وأوضاع اللاعبين", COMP: "لجنة المسابقات", REF: "لجنة الحكام", FIN: "اللجنة المالية", DISC: "لجنة الانضباط", APPEAL: "لجنة الاستئناف", MED: "اللجنة الطبية", OTHER: "أخرى" };
 /** اللجنة التي ينتمي إليها دور المستخدم (لمتابعة القرارات المكلفة بها) */
-export const ROLE_COMMITTEE: Record<string, string> = { REG_HEAD: "REG", REG_STAFF: "REG", COMP_HEAD: "COMP", COMP_STAFF: "COMP", REF_HEAD: "REF", REF_STAFF: "REF", FIN_HEAD: "FIN", FIN_STAFF: "FIN", SECRETARY_GENERAL: "SEC", SEC_STAFF: "SEC", PRESIDENT: "BOARD" };
+export const ROLE_COMMITTEE: Record<string, string> = { REG_HEAD: "REG", REG_STAFF: "REG", CONTRACT_CLERK: "REG", COMP_HEAD: "COMP", COMP_STAFF: "COMP", REF_HEAD: "REF", REF_STAFF: "REF", FIN_HEAD: "FIN", FIN_STAFF: "FIN", SECRETARY_GENERAL: "SEC", SEC_STAFF: "SEC", PRESIDENT: "BOARD" };
 export const DECISION_STATUS: Record<string, [string, string]> = { PENDING: ["بانتظار التنفيذ", "b-amber"], IN_PROGRESS: ["قيد التنفيذ", "b-blue"], DONE: ["نُفّذ", "b-green"], CANCELLED: ["ملغى", "b-gray"] };
 export const CORR_STATUS: Record<string, [string, string]> = { OPEN: ["مفتوحة", "b-amber"], REPLIED: ["تم الرد", "b-blue"], CLOSED: ["مغلقة", "b-green"] };
 export const STADIUM_STATUS: Record<string, [string, string]> = { APPROVED: ["معتمد", "b-green"], CONDITIONAL: ["معتمد بشروط", "b-amber"], SUSPENDED: ["موقوف", "b-red"], CLOSED: ["مغلق", "b-gray"] };
