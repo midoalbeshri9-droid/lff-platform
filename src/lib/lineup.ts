@@ -11,8 +11,15 @@ export async function saveLineup(matchId: number, clubId: number, f: FormData) {
   const [c] = await db.select().from(competitions).where(eq(competitions.id, m.competitionId));
   const on = dayOf(m.kickoff ?? new Date());
   const elig = await clubEligibility(clubId, m.competitionId, on);
-  const chosen = f.getAll("player").map(Number);
+  // كل لاعب: role_<id> = S (أساسي) | B (احتياط) | فارغ؛ مع دعم الصيغة القديمة (player/starter) — الأساسي يُعد ضمن القائمة دائمًا
   const starters = new Set(f.getAll("starter").map(Number));
+  const chosenSet = new Set([...f.getAll("player").map(Number), ...starters]);
+  for (const [k, v] of f.entries()) {
+    if (!k.startsWith("role_")) continue;
+    const pid = Number(k.slice(5));
+    if (v === "S") { starters.add(pid); chosenSet.add(pid); } else if (v === "B") chosenSet.add(pid);
+  }
+  const chosen = [...chosenSet];
   const captain = int(f, "captain");
   const rows = chosen.map((pid) => {
     const e = elig.find((x) => x.playerId === pid);
