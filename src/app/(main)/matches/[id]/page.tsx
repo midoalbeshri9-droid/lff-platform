@@ -4,7 +4,7 @@ import { appUrl } from "@/lib/tokens";
 import { notFound } from "next/navigation";
 import { and, eq, asc, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { matches, clubs, competitions, matchSquads, matchEvents, players, assignments, officials, commissionerReports, evaluations, staff } from "@/db/schema";
+import { matches, clubs, competitions, matchSquads, matchEvents, players, registrations, assignments, officials, commissionerReports, evaluations, staff } from "@/db/schema";
 import { scopeOf, clubIn, compIn, officialIn, regIn, guardPage, inScopeClub, inScopeComp, inScopeMatch, inScopePlayer, inScopeReg, inScopeOfficial, inScopeSanction, inScopeStaff } from "@/lib/scope";
 import { requireUser, getCurrentUser } from "@/lib/auth";
 import { clubEligibility } from "@/lib/eligibility";
@@ -90,6 +90,12 @@ async function Report({ m, u, name }: { m: typeof matches.$inferSelect; u: Await
     .where(and(inArray(staff.clubId, [m.homeClubId, m.awayClubId]), eq(staff.seasonId, comp.season), eq(staff.status, "APPROVED"))).orderBy(staff.fullName);
   const squad = await db.select({ s: matchSquads, name: players.fullName }).from(matchSquads).innerJoin(players, eq(players.id, matchSquads.playerId)).where(eq(matchSquads.matchId, m.id));
   const can = u.can("comp.reports") && m.reportStatus !== "APPROVED";
+  // نادٍ لم تُدخل قائمته للمباراة: يُعرض لاعبوه المقيدون المعتمدون في الموسم
+  const noSquad = [m.homeClubId, m.awayClubId].filter((cid) => !squad.some((s) => s.s.clubId === cid));
+  const regd = can && noSquad.length ? await db.select({ id: players.id, name: players.fullName, shirt: registrations.shirtNumber, clubId: registrations.clubId }).from(registrations)
+    .innerJoin(players, eq(players.id, registrations.playerId))
+    .where(and(inArray(registrations.clubId, noSquad), eq(registrations.seasonId, comp.season), eq(registrations.status, "APPROVED")))
+    .orderBy(asc(registrations.shirtNumber), asc(players.fullName)) : [];
   return (
     <div className="grid g-side">
       <div>
@@ -111,7 +117,11 @@ async function Report({ m, u, name }: { m: typeof matches.$inferSelect; u: Await
               <Field label="اللاعب">
                 <select name="playerId"><option value="">—</option>
                   {[m.homeClubId, m.awayClubId].map((cid) => (
-                    <optgroup key={cid} label={name(cid)}>{squad.filter((s) => s.s.clubId === cid).map((s) => <option key={s.s.playerId} value={s.s.playerId}>{s.s.shirtNumber ? `${s.s.shirtNumber} - ` : ""}{s.name}</option>)}</optgroup>
+                    <optgroup key={cid} label={noSquad.includes(cid) ? `${name(cid)} — كل المقيدين (لم تُدخل القائمة)` : name(cid)}>
+                      {noSquad.includes(cid)
+                        ? regd.filter((r) => r.clubId === cid).map((r) => <option key={r.id} value={r.id}>{r.shirt ? `${r.shirt} - ` : ""}{r.name}</option>)
+                        : squad.filter((s) => s.s.clubId === cid).map((s) => <option key={s.s.playerId} value={s.s.playerId}>{s.s.shirtNumber ? `${s.s.shirtNumber} - ` : ""}{s.name}</option>)}
+                    </optgroup>
                   ))}
                 </select>
               </Field>
@@ -131,7 +141,7 @@ async function Report({ m, u, name }: { m: typeof matches.$inferSelect; u: Await
               <div style={{ alignSelf: "end" }}><Submit className="btn btn-light">+ إضافة</Submit></div>
             </form>
           )}
-          {squad.length === 0 && can && <p className="muted mt">لم تُدخل قوائم الفريقين — أدخلها من تبويب «قوائم الفريقين» لاختيار اللاعبين في الأحداث.</p>}
+          {noSquad.length > 0 && can && <p className="muted mt">لم تُدخل قائمة {noSquad.map(name).join(" و")} لهذه المباراة — تظهر في «اللاعب» كل أسماء المقيدين، ويُحدد الفريق تلقائيًا من اللاعب. يمكنك إدخال القائمة من تبويب «قوائم الفريقين».</p>}
         </div>
         {canSeeReports(u)
           ? <MatchReportView matchId={m.id} kind="REFEREE" legacy={m.reportNotes ? <div className="mt"><strong style={{ fontSize: ".9rem" }}>ملاحظات الحكم</strong><div className="doc-text">{m.reportNotes}</div></div> : null} />

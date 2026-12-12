@@ -485,6 +485,12 @@ export async function addEvent(f: FormData) {
     if (playerId) {
       const [own] = await db.select({ c: matchSquads.clubId }).from(matchSquads).where(and(eq(matchSquads.matchId, matchId), eq(matchSquads.playerId, playerId)));
       if (own) clubId = own.c;
+      else {
+        // لا قائمة للاعب في المباراة: يؤخذ فريقه من قيده المعتمد لدى أحد الفريقين
+        const [c0] = await db.select({ s: competitions.seasonId }).from(competitions).where(eq(competitions.id, m.competitionId));
+        const [rg0] = await db.select({ c: registrations.clubId }).from(registrations).where(and(eq(registrations.playerId, playerId), eq(registrations.seasonId, c0.s), eq(registrations.status, "APPROVED"), inArray(registrations.clubId, [m.homeClubId, m.awayClubId])));
+        if (rg0) clubId = rg0.c;
+      }
     }
     if (clubId !== m.homeClubId && clubId !== m.awayClubId) throw new UserError("النادي غير صحيح");
     if (playerId) {
