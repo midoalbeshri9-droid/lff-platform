@@ -33,6 +33,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             <div className="alert err">تم قفل الحساب مؤقتًا بسبب محاولات دخول فاشلة متكررة. حاول بعد {sp.m} دقيقة.</div>
           ) : sp.error === "ratelimit" ? (
             <div className="alert err">محاولات دخول خاطئة كثيرة من هذا الاتصال — أُوقف الدخول منه مؤقتًا. حاول بعد {sp.m} دقيقة.</div>
+          ) : sp.error === "foreign" ? (
+            <div className="alert err">لا يُسمح بالدخول إلى حسابات الاتحاد من خارج ليبيا. إن كنت مسافرًا فتواصل مع مدير المنظومة.</div>
+          ) : sp.error === "suspended" ? (
+            <div className="alert err">أُوقف الحساب مؤقتًا لحمايتك بسبب دخول من موقعين مختلفين خلال وقت قصير. تواصل مع مدير المنظومة لإعادة تفعيله.</div>
           ) : sp.error === "2fa-expired" ? (
             <div className="alert warn">انتهت مهلة إدخال رمز التحقق (5 دقائق) — سجّل الدخول من جديد.</div>
           ) : sp.error ? (

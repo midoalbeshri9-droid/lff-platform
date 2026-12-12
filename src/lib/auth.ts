@@ -30,13 +30,14 @@ export async function createSession(userId: number, version: number, via = "PASS
   const h = await headers();
   const ip = (h.get("x-real-ip") || h.get("x-forwarded-for")?.split(",")[0] || "").trim().slice(0, 64) || null;
   const ua = (h.get("user-agent") ?? "").slice(0, 300) || null;
+  const country = (h.get("x-vercel-ip-country") ?? "").slice(0, 4).toUpperCase() || null;
   let dev = jar.get(DEVICE_COOKIE)?.value;
   if (!dev || !/^[A-Za-z0-9_-]{16,64}$/.test(dev)) dev = randomBytes(18).toString("base64url");
   jar.set(DEVICE_COOKIE, dev, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 2 * 365 * 86400 });
   const prev = await db.select({ d: userSessions.deviceId }).from(userSessions).where(eq(userSessions.userId, userId)).limit(500);
   const newDevice = prev.length > 0 && !prev.some((p) => p.d === dev);
   const sid = randomBytes(18).toString("base64url");
-  await db.insert(userSessions).values({ id: sid, userId, ip, userAgent: ua, deviceId: dev, via, version });
+  await db.insert(userSessions).values({ id: sid, userId, ip, country, userAgent: ua, deviceId: dev, via, version });
   await signSession(userId, version, sid);
   return { sid, newDevice };
 }
@@ -146,6 +147,11 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!row || !row.u.isActive || row.u.sessionVersion !== v) return null;
   // جلسة أنهاها المستخدم أو المدير من صفحة الأجهزة (الرموز القديمة بلا معرّف جلسة تنتهي وحدها خلال 12 ساعة)
   if (sid && (!row.s || row.s.revokedAt)) return null;
+  // جلسة حساب اتحادي تُستعمل من خارج ليبيا (جلسة مسروقة غالبًا): تُنهى فورًا ويُنبَّه المدير
+  if (row.s) {
+    const { foreignSessionGuard } = await import("./security");
+    if (await foreignSessionGuard(row.u, row.s.id)) return null;
+  }
   if (row.s && Date.now() - row.s.lastSeenAt.getTime() > 5 * 60000) await db.update(userSessions).set({ lastSeenAt: new Date() }).where(eq(userSessions.id, row.s.id));
   const u = row.u;
   // موظف الدرجة الذي حدد له مدير الدرجة صلاحيات خاصة: تحل محل صلاحيات دوره

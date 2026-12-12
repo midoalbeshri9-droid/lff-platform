@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { jwtVerify } from "jose";
 
-const PUBLIC = ["/api/backup", "/league", "/login", "/verify", "/activate", "/forgot", "/reset", "/confirm-email", "/_next", "/img", "/fonts", "/favicon.ico", "/api/health"];
+const PUBLIC = ["/api/backup", "/league", "/login", "/verify", "/activate", "/forgot", "/reset", "/confirm-email", "/_next", "/img", "/fonts", "/favicon.ico", "/api/health", "/api/cron/security-digest"];
 
 /** رؤوس الحماية لكل الصفحات (العامة والداخلية) */
 function secure(res: NextResponse, pathname: string) {

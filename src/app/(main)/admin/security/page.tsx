@@ -1,17 +1,19 @@
 import Link from "next/link";
 import { and, desc, eq, gt, isNull, sql, count } from "drizzle-orm";
 import { db } from "@/db";
-import { users, userSessions, loginAttempts } from "@/db/schema";
+import { users, userSessions, loginAttempts, auditLogs } from "@/db/schema";
+import { secSettings, countryName, isFederationRole } from "@/lib/security";
+import { required2faRoles } from "@/lib/totp";
 import { requireUser } from "@/lib/auth";
 import { describeUA, LIMITS } from "@/lib/security";
 import { fmtDateTime } from "@/lib/util";
 import { ROLE_LABEL } from "@/lib/labels";
 import { PageHead, Flash, Empty, type SP } from "@/components/ui";
 import { Submit } from "@/components/Client";
-import { unlockUser, revokeUserSessions } from "./actions";
+import { unlockUser, revokeUserSessions, saveSecSettings, signOutEveryone } from "./actions";
 
 export const metadata = { title: "مراقبة الأمان" };
-const REASON: Record<string, string> = { BAD_PASSWORD: "كلمة مرور خاطئة", NO_USER: "اسم مستخدم غير موجود", BAD_CODE: "رمز تحقق خاطئ", LOCKED: "محاولة على حساب مقفل", IP_BLOCKED: "من اتصال محظور", INACTIVE: "حساب معطّل" };
+const REASON: Record<string, string> = { BAD_PASSWORD: "كلمة مرور خاطئة", NO_USER: "اسم مستخدم غير موجود", BAD_CODE: "رمز تحقق خاطئ", LOCKED: "محاولة على حساب مقفل", IP_BLOCKED: "من اتصال محظور", INACTIVE: "حساب معطّل", FOREIGN: "من خارج ليبيا (مُنع)", TRAVEL: "دخول من دولتين — أُوقف الحساب" };
 
 /** لوحة مراقبة الأمان لمدير المنظومة: محاولات الدخول الفاشلة، الحسابات المقفلة، العناوين المحظورة، الجلسات النشطة */
 export default async function Security({ searchParams }: { searchParams: SP }) {
@@ -30,6 +32,11 @@ export default async function Security({ searchParams }: { searchParams: SP }) {
     .innerJoin(users, eq(users.id, userSessions.userId))
     .where(and(isNull(userSessions.revokedAt), eq(userSessions.version, users.sessionVersion), gt(userSessions.lastSeenAt, new Date(now - 12 * 3600e3))))
     .orderBy(desc(userSessions.lastSeenAt)).limit(200);
+  const st = await secSettings();
+  const alerts = await db.select().from(auditLogs).where(and(eq(auditLogs.entity, "SecurityAlert"), gt(auditLogs.at, new Date(now - 7 * 864e5)))).orderBy(desc(auditLogs.at)).limit(50);
+  const req2fa = await required2faRoles();
+  const fed = (await db.select({ id: users.id, username: users.username, fullName: users.fullName, role: users.role, totp: users.totpEnabled }).from(users).where(eq(users.isActive, true))).filter((x) => isFederationRole(x.role));
+  const no2fa = fed.filter((x) => !x.totp && (x.role === "ADMIN" || /HEAD|PRESIDENT|SECRETARY_GENERAL|FIN_HEAD/.test(x.role)));
   const recent = await db.select().from(loginAttempts).where(and(eq(loginAttempts.ok, false), sql`${loginAttempts.kind} <> 'FORGOT'`)).orderBy(desc(loginAttempts.at)).limit(100);
   return (
     <>
@@ -40,6 +47,32 @@ export default async function Security({ searchParams }: { searchParams: SP }) {
         <div className="kpi"><div className="v">{ok24}</div><div className="l">دخول ناجح (24 ساعة)</div></div>
         <div className={`kpi ${locked.length ? "red" : "gold"}`}><div className="v">{locked.length}</div><div className="l">حساب مقفل الآن</div></div>
         <div className={`kpi ${blockedNow.length ? "red" : "gold"}`}><div className="v">{blockedNow.length}</div><div className="l">اتصال محظور الآن</div></div>
+      </div>
+
+      {no2fa.length > 0 && (
+        <div className="alert warn">⚠ حسابات حساسة بلا تحقق بخطوتين: {no2fa.map((x) => <strong key={x.id} style={{ marginInlineEnd: 8 }}>{x.username}</strong>)} — كلمة المرور وحدها لا تكفي إن سُرقت. فعّل الإلزام من <Link href="/admin/settings">الإعدادات</Link>{req2fa.length ? ` (الأدوار الملزمة الآن: ${req2fa.map((r) => ROLE_LABEL[r]).join("، ")})` : " (لا يوجد دور ملزم الآن)"}، ويفعّله كل مستخدم من «حسابي».</div>
+      )}
+
+      <div className="card"><h2>🚨 التنبيهات الأمنية (آخر 7 أيام)</h2>
+        <p className="muted" style={{ fontSize: ".85rem" }}>تصلك فورًا في الإشعارات وعلى بريد مدير المنظومة: دخول من خارج ليبيا، جلسة مسروقة، دخول من دولتين، قفل حساب، حظر عنوان، دخول حساب اتحادي من جهاز جديد، العمليات الحساسة (مستخدمون وصلاحيات وإعدادات وحذف نهائي) والحذف بالجملة. وملخص يومي كل صباح.</p>
+        {alerts.length === 0 ? <Empty>لا توجد تنبيهات — كل شيء هادئ</Empty> : (
+          <div className="table-wrap"><table className="t"><thead><tr><th>الوقت</th><th>التنبيه</th><th>التفاصيل</th></tr></thead>
+            <tbody>{alerts.map((a) => <tr key={a.id}><td style={{ fontSize: ".8rem", whiteSpace: "nowrap" }}>{fmtDateTime(a.at)}</td><td><strong>{a.action.replace("🚨 تنبيه أمني: ", "")}</strong></td><td style={{ fontSize: ".82rem", whiteSpace: "pre-line" }}>{a.details}</td></tr>)}</tbody></table></div>)}
+      </div>
+
+      <div className="grid g2">
+        <div className="card"><h2>🌍 الدخول من خارج ليبيا</h2>
+          <form action={saveSecSettings} className="form">
+            <label className="row" style={{ gap: 8 }}><input type="checkbox" name="block" value="1" defaultChecked={st.block} /> منع حسابات الاتحاد واللجان من الدخول من خارج ليبيا (حسابات الأندية والحكام غير مشمولة)</label>
+            <div className="field"><label>حسابات مستثناة (مسافرون) — أسماء المستخدمين مفصولة بفاصلة</label><input type="text" name="exempt" dir="ltr" defaultValue={st.exempt.join(", ")} placeholder="مثال: khalid, musab" /></div>
+            <Submit>حفظ</Submit>
+          </form>
+          <p className="muted" style={{ fontSize: ".82rem" }}>عند المنع: يُرفض الدخول حتى بكلمة مرور صحيحة، وتُنهى أي جلسة تُستعمل من الخارج، ويصلك تنبيه عاجل. وأي حساب يدخل من دولتين خلال 6 ساعات يُوقف تلقائيًا.</p>
+        </div>
+        <div className="card"><h2>🆘 زر الطوارئ</h2>
+          <p className="muted" style={{ fontSize: ".85rem" }}>عند الشك في اختراق واسع: يُخرج كل المستخدمين من كل الأجهزة فورًا ما عداك. يدخل كل منهم من جديد بكلمة مروره.</p>
+          <form action={signOutEveryone} className="row"><input type="text" name="confirm" placeholder="اكتب: نعم" required style={{ width: 120 }} /><Submit className="btn btn-danger">إخراج كل المستخدمين</Submit></form>
+        </div>
       </div>
 
       {locked.length > 0 && (

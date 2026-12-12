@@ -33,3 +33,32 @@ export async function revokeUserSessions(f: FormData) {
     return `تم تسجيل خروج ${t.username} من كل الأجهزة`;
   });
 }
+
+/** إعدادات الحماية: منع دخول حسابات الاتحاد من خارج ليبيا، والحسابات المستثناة (مسافرون) */
+export async function saveSecSettings(f: FormData) {
+  const u = await requireUser("admin.users");
+  await attempt("/admin/security", async () => {
+    const { settings } = await import("@/db/schema");
+    const { resetSecCache } = await import("@/lib/security");
+    const block = f.get("block") === "1" ? "1" : "0";
+    const exempt = (str(f, "exempt") ?? "").split(/[,\s،]+/).map((x) => x.trim().toLowerCase()).filter(Boolean).join(",");
+    for (const [key, value] of [["sec_block_foreign", block], ["sec_country_exempt", exempt]] as const)
+      await db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
+    resetSecCache();
+    await audit(u, "تعديل إعدادات الحماية", "Setting", null, { blockForeign: block === "1", exempt });
+    return "تم حفظ إعدادات الحماية";
+  });
+}
+
+/** زر الطوارئ: إخراج كل المستخدمين من كل الأجهزة ما عدا المدير الحالي */
+export async function signOutEveryone(f: FormData) {
+  const u = await requireUser("admin.users");
+  await attempt("/admin/security", async () => {
+    if (str(f, "confirm") !== "نعم") throw new UserError("اكتب «نعم» للتأكيد");
+    const { ne, sql } = await import("drizzle-orm");
+    const rows = await db.update(users).set({ sessionVersion: sql`${users.sessionVersion} + 1` }).where(ne(users.id, u.id)).returning({ id: users.id });
+    await db.update(userSessions).set({ revokedAt: new Date() }).where(and(isNull(userSessions.revokedAt), ne(userSessions.userId, u.id)));
+    await audit(u, "إخراج كل المستخدمين من كل الأجهزة (طوارئ)", "User", null, { users: rows.length });
+    return `تم إخراج ${rows.length} مستخدمًا من كل الأجهزة — يدخل كل منهم من جديد بكلمة مروره`;
+  });
+}

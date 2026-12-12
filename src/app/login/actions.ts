@@ -8,7 +8,30 @@ import { createSession, homeFor, createPending2fa, readPending2fa, clearPending2
 import { openSecret, verifyTotp, consumeBackupCode } from "@/lib/totp";
 import { isClubRole, isOfficialRole } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
-import { clientInfo, ipBlockedFor, recordAttempt, registerFailure, alertNewDevice } from "@/lib/security";
+import { clientInfo, ipBlockedFor, recordAttempt, registerFailure, alertNewDevice, foreignBlocked, secAlert, countryName, describeUA, travelFrom, suspendAccount, isFederationRole } from "@/lib/security";
+
+/** كلمة المرور صحيحة لكن الاتصال من خارج ليبيا لحساب اتحادي: يُمنع الدخول ويُنبَّه المدير عاجلًا */
+async function blockForeign(u: { id: number; username: string; fullName: string; role: import("@/db/schema").Role }, step: "PASSWORD" | "2FA") {
+  const { ip, ua, country } = await clientInfo();
+  const c = await foreignBlocked(u, country);
+  if (!c) return;
+  await recordAttempt({ ip, ua, username: u.username, userId: u.id, kind: step, ok: false, reason: "FOREIGN" });
+  await secAlert(`foreign-${u.id}`, `محاولة دخول إلى «${u.username}» من خارج ليبيا بكلمة مرور صحيحة — مُنعت`, `حساب ${u.fullName} (${u.username}): دخول من ${countryName(c)} — ${describeUA(ua)}${ip ? ` (${ip})` : ""}. كلمة المرور كانت صحيحة، أي أنها غالبًا مسروقة. منعت المنظومة الدخول. غيّر كلمة مرور الحساب فورًا من جهاز سليم، أو استثنِ الحساب من صفحة مراقبة الأمان إن كان صاحبه مسافرًا.`, "/admin/security", 30, true);
+  redirect("/login?error=foreign");
+}
+
+/** بعد إنشاء الجلسة: دخول من دولة غير دولة آخر دخول خلال 6 ساعات ⇐ إيقاف الحساب تلقائيًا؛ ودخول حساب اتحادي من جهاز جديد ⇐ تنبيه المدير */
+async function afterLogin(u: typeof users.$inferSelect, newDevice: boolean) {
+  const { ip, ua, country } = await clientInfo();
+  const prev = await travelFrom(u.id, country);
+  if (prev) {
+    await recordAttempt({ ip, ua, username: u.username, userId: u.id, kind: "PASSWORD", ok: false, reason: "TRAVEL" });
+    await suspendAccount(u, `دخول من ${countryName(country)} بعد دخول من ${countryName(prev)} خلال أقل من 6 ساعات — ${describeUA(ua)}${ip ? ` (${ip})` : ""}`);
+    redirect("/login?error=suspended");
+  }
+  if (newDevice && isFederationRole(u.role) && u.role !== "ADMIN")
+    await secAlert(`newdev-${u.id}-${ip ?? ""}`, `دخول «${u.username}» من جهاز جديد`, `${u.fullName} (${u.username}) دخل من جهاز جديد: ${describeUA(ua)}${ip ? ` — ${ip}` : ""}${country ? ` — ${countryName(country)}` : ""}. إن لم يكن هو فأنهِ جلساته من صفحة مراقبة الأمان.`, "/admin/security", 60);
+}
 
 
 export async function login(form: FormData) {
@@ -40,6 +63,7 @@ export async function login(form: FormData) {
   }
   // لا يُكشف أن الحساب غير مفعّل إلا بعد صحة كلمة المرور
   if (!u.isVerified) redirect("/login?error=unverified");
+  await blockForeign(u, "PASSWORD");
   // التحقق بخطوتين: لا تُنشأ الجلسة قبل إدخال رمز تطبيق المصادقة
   if (u.totpEnabled && u.totpSecret) {
     await createPending2fa(u.id, u.sessionVersion, next);
@@ -47,6 +71,7 @@ export async function login(form: FormData) {
   }
   await db.update(users).set({ failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() }).where(eq(users.id, u.id));
   const { newDevice } = await createSession(u.id, u.sessionVersion, "PASSWORD");
+  await afterLogin(u, newDevice);
   await recordAttempt({ ip, ua, username, userId: u.id, kind: "PASSWORD", ok: true });
   if (newDevice) await alertNewDevice(u, ip, ua);
   await audit({ id: u.id, fullName: u.fullName }, "تسجيل دخول", "User", u.id, newDevice ? "من جهاز جديد" : null);
@@ -82,7 +107,9 @@ export async function verify2fa(form: FormData) {
     ...(step != null ? { totpLastStep: step } : { totpBackup: rest }),
   }).where(eq(users.id, u.id));
   await clearPending2fa();
+  await blockForeign(u, "2FA");
   const { newDevice } = await createSession(u.id, u.sessionVersion, step != null ? "2FA" : "BACKUP");
+  await afterLogin(u, newDevice);
   await recordAttempt({ ip, ua, username: u.username, userId: u.id, kind: "2FA", ok: true });
   if (newDevice) await alertNewDevice(u, ip, ua);
   await audit({ id: u.id, fullName: u.fullName }, step != null ? "تسجيل دخول (تحقق بخطوتين)" : "تسجيل دخول برمز استرداد", "User", u.id, step == null ? `متبقٍ ${rest!.length} رموز استرداد` : null);

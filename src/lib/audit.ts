@@ -21,6 +21,11 @@ export async function audit(
     entityId: entityId == null ? null : String(entityId),
     details: details == null ? null : typeof details === "string" ? details : JSON.stringify(details),
   });
+  // مراقبة العمليات الحساسة والحذف بالجملة (خارج المعاملات فقط)
+  if (!tx && u && entity !== "SecurityAlert") {
+    const { watchAudit } = await import("./security");
+    await watchAudit(u, action, entity, entityId == null ? null : String(entityId), details == null ? null : typeof details === "string" ? details : JSON.stringify(details)).catch(() => null);
+  }
 }
 
 /** إشعار لكل مستخدمي أدوار معيّنة (اختياريًا لنادٍ محدد) */

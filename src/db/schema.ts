@@ -82,6 +82,7 @@ export const userSessions = pgTable("user_sessions", {
   createdAt: ts("created_at").notNull().defaultNow(),
   lastSeenAt: ts("last_seen_at").notNull().defaultNow(),
   ip: text("ip"),
+  country: text("country"), // رمز الدولة من الاتصال (LY…)
   userAgent: text("user_agent"),
   deviceId: text("device_id"),
   version: integer("version").notNull().default(0), // نسخة جلسات المستخدم عند الإنشاء (تغيير كلمة المرور يبطل كل ما قبلها)
@@ -98,8 +99,9 @@ export const loginAttempts = pgTable("login_attempts", {
   userId: integer("user_id"),
   kind: text("kind").notNull(), // PASSWORD | 2FA | FORGOT
   ok: boolean("ok").notNull(),
-  reason: text("reason"), // BAD_PASSWORD | NO_USER | BAD_CODE | LOCKED | IP_BLOCKED
+  reason: text("reason"), // BAD_PASSWORD | NO_USER | BAD_CODE | LOCKED | IP_BLOCKED | FOREIGN | TRAVEL
   userAgent: text("user_agent"),
+  country: text("country"),
 }, (t) => [index("la_ip_idx").on(t.ip, t.at), index("la_user_idx").on(t.username, t.at)]);
 
 export const counters = pgTable("counters", {
