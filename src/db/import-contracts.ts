@@ -11,7 +11,7 @@ import { draftDoc, approveInTx } from "../lib/contracts";
 
 type C = {
   card: string; file: string; name: string; signDate?: string | null; startDate: string; endDate: string; // endDate: تاريخ أو "SEASON_END"
-  currency: "LYD" | "USD" | "EUR"; total: number; advance?: number | null; monthly?: number | null; duration?: string; note?: string; repName?: string;
+  currency: "LYD" | "USD" | "EUR"; total: number; fee?: boolean; allowShort?: boolean; advance?: number | null; monthly?: number | null; duration?: string; note?: string; repName?: string;
 };
 type F = { club: string; contracts: C[]; notContracts: { card: string; file: string; what: string }[] };
 const BY = "إدخال العقود الورقية";
@@ -57,14 +57,16 @@ async function run(apply: boolean, file: string, reportFile: string) {
     if (end <= c.startDate) problems.push("نهاية العقد قبل بدايته");
     if (end < t) problems.push(`العقد منتهٍ (${end})`);
     if (ageOn(p.dateOfBirth, c.startDate) < 18) problems.push(`عمر اللاعب عند بداية العقد ${ageOn(p.dateOfBirth, c.startDate)} سنة — المادة 8 تمنع الاحتراف قبل 18`);
-    if (end < se.endDate) problems.push(`ينتهي (${end}) قبل نهاية الموسم الحالي (${se.endDate}) — المادة 42`);
+    if (end < se.endDate && !c.allowShort) problems.push(`ينتهي (${end}) قبل نهاية الموسم الحالي (${se.endDate}) — المادة 42`);
     if (problems.length) { out.push(head, ...lines, ...problems.map((x) => `   ✗ لا يُدخل: ${x}`)); skip++; continue; }
     // رسوم 3%: للعقود بالدينار التي تبدأ في الموسم الحالي أو بعده — القديمة يُفترض أنها سُددت وقت إبرامها
-    const fee = c.currency === "LYD" && c.startDate >= se.startDate;
+    // عقد يبدأ خلال فترة الانتقالات الصيفية (شهران قبل بداية الموسم) يُعد من عقود الموسم الحالي
+    const feeFrom = new Date(Date.parse(se.startDate) - 62 * 864e5).toISOString().slice(0, 10);
+    const fee = c.currency === "LYD" && (c.fee ?? c.startDate >= feeFrom);
     const feeAmt = fee ? Math.round(c.total * 3) / 100 : 0;
     feeSum += feeAmt;
     lines.push(`   العقد: ${c.startDate} إلى ${end}${c.endDate === "SEASON_END" ? " (نهاية الموسم)" : ""} — ${money(c.total, c.currency)}${c.advance ? ` — مقدم ${money(c.advance, c.currency)}` : ""}${c.monthly ? ` — راتب ${money(c.monthly, c.currency)}` : ""}`);
-    lines.push(`   رسوم 3%: ${fee ? `${money(feeAmt, "LYD")} على النادي` : c.currency !== "LYD" ? "عملة أجنبية — تُسجل يدويًا من المالية" : "لا تُحتسب (عقد من موسم سابق)"}`);
+    lines.push(`   رسوم 3%: ${fee ? `${money(feeAmt, "LYD")} على النادي` : c.currency !== "LYD" ? "عملة أجنبية — تُسجل يدويًا من المالية" : "لا تُحتسب (عقد بدأ في موسم سابق)"}`);
     if (p.professionalLevel === "AMATEUR") lines.push("   ↻ صفة اللاعب في المنظومة «هاوٍ» وستتحول إلى «محترف»");
     const [draft] = await db.select().from(s.contracts).where(eq(s.contracts.registrationId, r.id));
     if (draft) lines.push(`   ↻ للنادي عقد على هذا القيد بحالة ${draft.status} — سيُستبدل ببيانات العقد الورقي`);
