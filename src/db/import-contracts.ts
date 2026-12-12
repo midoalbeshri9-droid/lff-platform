@@ -10,10 +10,11 @@ import { db } from "./index";
 import { draftDoc, approveInTx } from "../lib/contracts";
 
 type C = {
-  card: string; file: string; name: string; signDate?: string | null; startDate: string; endDate: string; // endDate: تاريخ أو "SEASON_END"
+  // بدون رقم بطاقة: المطابقة بالاسم (وتاريخ الميلاد إن وُجد) داخل قائمة النادي
+  card?: string; dob?: string; file: string; name: string; signDate?: string | null; startDate: string; endDate: string; // endDate: تاريخ أو "SEASON_END"
   currency: "LYD" | "USD" | "EUR"; total: number; fee?: boolean; allowShort?: boolean; advance?: number | null; monthly?: number | null; duration?: string; note?: string; repName?: string;
 };
-type F = { club: string; contracts: C[]; notContracts: { card: string; file: string; what: string }[] };
+type F = { club: string; contracts: C[]; notContracts: { card?: string; file: string; what: string }[] };
 const BY = "إدخال العقود الورقية";
 const norm = (x: string) => x.replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[ً-ْ]/g, "").replace(/\s*عبد\s+/g, " عبد").toLowerCase();
 const toks = (x: string) => norm(x).split(/[\s,.-]+/).filter((w) => w.length > 1).map((w) => w.replace(/^ال(?=..)/, ""));
@@ -35,14 +36,29 @@ async function run(apply: boolean, file: string, reportFile: string) {
   const t = new Date().toISOString().slice(0, 10);
   let ok = 0, skip = 0, feeSum = 0;
   out.push(`النادي: ${club.name} — الموسم الحالي ${se.name} (${se.startDate} إلى ${se.endDate})`, "");
+  // قائمة النادي للموسم الحالي — للمطابقة بالاسم في العقود التي بلا رقم بطاقة
+  const roster = await db.select({ p: s.players }).from(s.registrations).innerJoin(s.players, eq(s.players.id, s.registrations.playerId))
+    .where(and(eq(s.registrations.seasonId, se.id), eq(s.registrations.clubId, club.id), inArray(s.registrations.status, ["APPROVED", "SUBMITTED", "NEEDS_CORRECTION"])));
   for (const c of J.contracts) {
-    const head = `■ ${c.card} — ${c.name} (${c.file})`;
+    let head = `■ ${c.card || "بلا رقم"} — ${c.name} (${c.file})`;
     const lines: string[] = [];
-    const [p] = await db.select().from(s.players).where(eq(s.players.cardNo, c.card.toUpperCase()));
+    let p: typeof s.players.$inferSelect | undefined;
+    if (c.card) [p] = await db.select().from(s.players).where(eq(s.players.cardNo, c.card.toUpperCase()));
+    else {
+      const sc = roster.map(({ p }) => ({ p, v: Math.max(nameScore(c.name, p.fullName), nameScore(c.name, p.fullNameEn ?? "")) + (c.dob && p.dateOfBirth === c.dob ? 0.5 : 0) }))
+        .filter((x) => x.v >= 0.6).sort((a, b) => b.v - a.v);
+      if (!sc.length) { out.push(head, `   ✗ لا يُدخل: لم يُعثر على لاعب بهذا الاسم${c.dob ? ` (مواليد ${c.dob})` : ""} في قائمة ${club.name} لهذا الموسم`); skip++; continue; }
+      if (sc.length > 1 && sc[1].v >= sc[0].v - 0.15) {
+        out.push(head, `   ✗ لا يُدخل: الاسم يطابق أكثر من لاعب — حدد رقم البطاقة:`, ...sc.slice(0, 4).map((x) => `      ${x.p.cardNo} — ${x.p.fullName} — مواليد ${x.p.dateOfBirth}`)); skip++; continue;
+      }
+      p = sc[0].p;
+      head = `■ ${p.cardNo} (بالاسم) — ${c.name} (${c.file})`;
+      if (c.dob && p.dateOfBirth !== c.dob) lines.push(`   ⚠ تاريخ الميلاد في العقد ${c.dob} يختلف عن المنظومة`);
+    }
     if (!p) { out.push(head, "   ✗ لا يُدخل: رقم البطاقة غير موجود في المنظومة"); skip++; continue; }
     const sc = nameScore(c.name, p.fullName) || nameScore(c.name, p.fullNameEn ?? "");
     lines.push(`   في المنظومة: ${p.fullName}${p.fullNameEn ? ` / ${p.fullNameEn}` : ""} — مواليد ${p.dateOfBirth} — ${p.professionalLevel === "AMATEUR" ? "هاوٍ" : "محترف"}`);
-    if (sc < 0.5) lines.push(`   ⚠ الاسم في العقد يختلف عن المنظومة — تأكد أن الملف للاعب الصحيح`);
+    if (c.name && sc < 0.5) lines.push(`   ⚠ الاسم في العقد يختلف عن المنظومة — تأكد أن الملف للاعب الصحيح`);
     const [r] = await db.select().from(s.registrations).where(and(eq(s.registrations.playerId, p.id), eq(s.registrations.seasonId, se.id), eq(s.registrations.clubId, club.id),
       inArray(s.registrations.status, ["APPROVED", "SUBMITTED", "NEEDS_CORRECTION"])));
     if (!r) {
@@ -103,7 +119,7 @@ async function run(apply: boolean, file: string, reportFile: string) {
   }
   if (J.notContracts.length) {
     out.push("", "■ ملفات ليست عقود احتراف (لا تُدخل):");
-    J.notContracts.forEach((x) => out.push(`   - ${x.card} (${x.file}): ${x.what}`));
+    J.notContracts.forEach((x) => out.push(`   - ${x.card || "بلا رقم"} (${x.file}): ${x.what}`));
   }
   out.unshift(`${apply ? "تم التنفيذ" : "فحص فقط — لم يتغير شيء"} — عقود تُدخل: ${ok}، لا تُدخل: ${skip}، رسوم 3% الجديدة على النادي: ${feeSum.toLocaleString("en")} د.ل`, "");
   if (apply) await db.insert(s.auditLogs).values({ userName: BY, action: "إدخال عقود ورقية", entity: "Contract", details: JSON.stringify({ file, ok, skip }) });
