@@ -39,7 +39,8 @@ const card = (x: string | null | undefined) => {
   const c = (x ?? "").toUpperCase().replace(/\s+/g, "");
   const m = c.match(/^(\d{1,6})M(\d{2})$/); return m ? `${m[1].padStart(6, "0")}M${m[2]}` : c;
 };
-const ROLE: Record<string, "COACH" | "ASSISTANT_COACH" | "GK_COACH" | "ADMIN" | "OTHER" | "TEAM_MANAGER"> = {
+const ROLE: Record<string, "COACH" | "ASSISTANT_COACH" | "GK_COACH" | "ADMIN" | "OTHER" | "TEAM_MANAGER" | "PHYSIO" | "KIT_MANAGER" | "FITNESS_COACH" | "DOCTOR"> = {
+  "مشرف معدات": "KIT_MANAGER", "مشرف المعدات": "KIT_MANAGER", "علاج طبيعي": "PHYSIO", "معد بدني": "FITNESS_COACH", "طبيب": "DOCTOR", "اداري": "ADMIN",
   "مدرب": "COACH", "مدير فني": "COACH", "المدير الفني": "COACH", "مساعد مدرب": "ASSISTANT_COACH", "مدرب حراس": "GK_COACH", "إداري": "ADMIN", "مدير الفريق": "TEAM_MANAGER",
 };
 
@@ -104,12 +105,22 @@ async function run(apply: boolean, file: string, reportFile: string) {
       const cards = d.players.filter((p) => [r.home, r.away].some((x) => nc(x) === nc(p.club)));
       const scards = d.staff.filter((p) => [r.home, r.away].some((x) => nc(x) === nc(p.club)));
       out.push(`  - ${r.home} ${r.hs} - ${r.as} ${r.away} — إنذارات: ${cards.length} لاعبين${scards.length ? ` و${scards.length} مرافقين` : ""}${m.reportStatus === "APPROVED" ? " (معتمدة مسبقًا — لن تُعدَّل)" : ""}`);
+      if (m.reportStatus !== "APPROVED") {
+        const pe = await db.select({ id: s.matchEvents.id }).from(s.matchEvents).where(eq(s.matchEvents.matchId, m.id));
+        if (pe.length) out.push(`    ↻ فيها ${pe.length} حدث مُدخل يدويًا — يُبقى عليه، ولا يُكرَّر إنذار مسجّل، ويُستبدل الإنذار المُدخل بلا اسم`);
+      }
       const resolved = cards.map((p) => ({ p, r: findPlayer(p, `قرار ${d.number}`) }));
       if (!apply || m.reportStatus === "APPROVED") continue;
       await db.update(s.matches).set({ homeScore: r.hs, awayScore: r.as, status: "PLAYED", reportStatus: "SUBMITTED" }).where(eq(s.matches.id, m.id));
-      for (const { p, r: pl } of resolved) if (pl) await db.insert(s.matchEvents).values({ matchId: m.id, clubId: club(p.club)!.id, playerId: pl.pid, type: "YELLOW", note: p.reason });
+      // أحداث أُدخلت يدويًا قبل القرار: لا يُكرَّر إنذار لاعب/مرافق مسجّل، ويُحذف إنذار بلا لاعب ولا مرافق (يحل محله إنذار القرار)
+      const prev = await db.select().from(s.matchEvents).where(eq(s.matchEvents.matchId, m.id));
+      const blank = prev.filter((e) => e.type === "YELLOW" && !e.playerId && !e.staffId && !e.staffName);
+      if (blank.length) await db.delete(s.matchEvents).where(inArray(s.matchEvents.id, blank.map((e) => e.id)));
+      const hasY = (pid: number) => prev.some((e) => e.playerId === pid && (e.type === "YELLOW" || e.type === "SECOND_YELLOW"));
+      for (const { p, r: pl } of resolved) if (pl && !hasY(pl.pid)) await db.insert(s.matchEvents).values({ matchId: m.id, clubId: club(p.club)!.id, playerId: pl.pid, type: "YELLOW", note: p.reason });
       for (const x of scards) {
         const st = await staffOf(x);
+        if (st && prev.some((e) => e.staffId === st.id && e.type === "YELLOW")) continue;
         await db.insert(s.matchEvents).values({ matchId: m.id, clubId: club(x.club)!.id, staffId: st?.id ?? null, staffName: st ? null : x.name, staffRole: x.role, type: "YELLOW", note: x.reason });
       }
       await db.transaction(async (tx) => { await approveMatch(tx, m.id, `${BY} — قرار ${d.number}`); });
