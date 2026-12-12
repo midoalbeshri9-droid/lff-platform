@@ -21,7 +21,9 @@ const toks = (x: string) => norm(x).split(/[\s,.-]+/).filter((w) => w.length > 1
 function nameScore(a: string, b: string) {
   const A = toks(a), B = toks(b);
   if (!A.length || !B.length) return 0;
-  return A.filter((w) => B.some((v) => v === w || (w.length > 3 && (v.startsWith(w.slice(0, -1)) || w.startsWith(v.slice(0, -1)))))).length / Math.min(A.length, B.length);
+  // تطابق تام، أو اختلاف حرف أخير في كلمتين طويلتين (عبدالله/عبدالل…) — لا تُطابق كلمة قصيرة مثل «بن» بداية كلمة أخرى
+  const near = (w: string, v: string) => w === v || (w.length > 3 && v.length > 3 && Math.abs(w.length - v.length) <= 1 && (v.startsWith(w.slice(0, -1)) || w.startsWith(v.slice(0, -1))));
+  return A.filter((w) => B.some((v) => near(w, v))).length / Math.min(A.length, B.length);
 }
 const ageOn = (dob: string, on: string) => { const [y, m, d] = dob.split("-").map(Number), [Y, M, D] = on.split("-").map(Number); return Y - y - (M < m || (M === m && D < d) ? 1 : 0); };
 const money = (n: number, cur: string) => `${n.toLocaleString("en")} ${cur === "LYD" ? "د.ل" : cur}`;
@@ -39,13 +41,14 @@ async function run(apply: boolean, file: string, reportFile: string) {
   // قائمة النادي للموسم الحالي — للمطابقة بالاسم في العقود التي بلا رقم بطاقة
   const roster = await db.select({ p: s.players }).from(s.registrations).innerJoin(s.players, eq(s.players.id, s.registrations.playerId))
     .where(and(eq(s.registrations.seasonId, se.id), eq(s.registrations.clubId, club.id), inArray(s.registrations.status, ["APPROVED", "SUBMITTED", "NEEDS_CORRECTION"])));
+  const used = new Set<number>();
   for (const c of J.contracts) {
     let head = `■ ${c.card || "بلا رقم"} — ${c.name} (${c.file})`;
     const lines: string[] = [];
     let p: typeof s.players.$inferSelect | undefined;
     if (c.card) [p] = await db.select().from(s.players).where(eq(s.players.cardNo, c.card.toUpperCase()));
     else {
-      const sc = roster.map(({ p }) => ({ p, v: Math.max(nameScore(c.name, p.fullName), nameScore(c.name, p.fullNameEn ?? "")) + (c.dob && p.dateOfBirth === c.dob ? 0.5 : 0) }))
+      const sc = roster.map(({ p }) => ({ p, v: Math.max(nameScore(c.name, p.fullName), nameScore(c.name, p.fullNameEn ?? "")) + (c.dob ? (p.dateOfBirth === c.dob ? 0.5 : -0.5) : 0) }))
         .filter((x) => x.v >= 0.6).sort((a, b) => b.v - a.v);
       if (!sc.length) { out.push(head, `   ✗ لا يُدخل: لم يُعثر على لاعب بهذا الاسم${c.dob ? ` (مواليد ${c.dob})` : ""} في قائمة ${club.name} لهذا الموسم`); skip++; continue; }
       if (sc.length > 1 && sc[1].v >= sc[0].v - 0.15) {
@@ -56,6 +59,8 @@ async function run(apply: boolean, file: string, reportFile: string) {
       if (c.dob && p.dateOfBirth !== c.dob) lines.push(`   ⚠ تاريخ الميلاد في العقد ${c.dob} يختلف عن المنظومة`);
     }
     if (!p) { out.push(head, "   ✗ لا يُدخل: رقم البطاقة غير موجود في المنظومة"); skip++; continue; }
+    if (used.has(p.id)) { out.push(head, `   ✗ لا يُدخل: اللاعب ${p.cardNo} (${p.fullName}) له عقد آخر في هذا الملف — راجع المطابقة`); skip++; continue; }
+    used.add(p.id);
     const sc = nameScore(c.name, p.fullName) || nameScore(c.name, p.fullNameEn ?? "");
     lines.push(`   في المنظومة: ${p.fullName}${p.fullNameEn ? ` / ${p.fullNameEn}` : ""} — مواليد ${p.dateOfBirth} — ${p.professionalLevel === "AMATEUR" ? "هاوٍ" : "محترف"}`);
     if (c.name && sc < 0.5) lines.push(`   ⚠ الاسم في العقد يختلف عن المنظومة — تأكد أن الملف للاعب الصحيح`);
