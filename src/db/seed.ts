@@ -14,7 +14,7 @@ import { migrate } from "./migrate";
 
 const hash = (p: string) => bcrypt.hashSync(p, 10);
 
-export async function base() {
+async function base() {
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(s.users);
   if (n > 0) {
     console.log("قاعدة البيانات مُهيأة مسبقًا — تخطي البيانات الأساسية");
@@ -217,8 +217,7 @@ async function demo() {
   console.log(`✓ بيانات تجريبية: ${clubs.length} أندية، ${seq} لاعب، ${ms.length} مباراة — كلمة مرور الحسابات التجريبية: Test@12345`);
 }
 
-// يُشغَّل مباشرة فقط (لا عند استيراد base من سكربت النسخة التجريبية)
-if (!process.env.LFF_SEED_LIB) (async () => {
+(async () => {
   await base();
   await migrate();
   if (process.env.SEED_DEMO === "1") {
