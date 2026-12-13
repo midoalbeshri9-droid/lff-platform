@@ -5,8 +5,14 @@ import crypto from "crypto";
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { UserError } from "./util";
 
-// التخزين: محلي أثناء التطوير، وCloudflare R2 (متوافق S3) عند النشر
-const driver = process.env.STORAGE_DRIVER ?? "local";
+// التخزين: محلي أثناء التطوير، وCloudflare R2 (متوافق S3) عند النشر، وداخل قاعدة البيانات في النسخة التجريبية (db)
+const driver = process.env.STORAGE_DRIVER ?? (process.env.DEMO_MODE === "1" ? "db" : "local");
+/** تخزين داخل قاعدة البيانات (النسخة التجريبية): جدول demo_files خارج مخطط المنظومة */
+async function dbq() {
+  const [{ db }, { sql }] = await Promise.all([import("@/db"), import("drizzle-orm")]);
+  await db.execute(sql`create table if not exists demo_files (key text primary key, mime text, data bytea, created_at timestamptz default now())`);
+  return { db, sql };
+}
 const localDir = path.resolve(process.env.STORAGE_DIR ?? "./storage");
 
 let s3: S3Client | null = null;
@@ -53,7 +59,10 @@ export async function saveUpload(file: File, folder: string, allowed = ALLOWED_D
 }
 
 export async function putObject(key: string, buf: Buffer, mime: string) {
-  if (driver === "s3") {
+  if (driver === "db") {
+    const { db, sql } = await dbq();
+    await db.execute(sql`insert into demo_files (key, mime, data) values (${key}, ${mime}, decode(${buf.toString("base64")}, 'base64')) on conflict (key) do update set data = excluded.data, mime = excluded.mime`);
+  } else if (driver === "s3") {
     await client().send(new PutObjectCommand({ Bucket: bucket(), Key: key, Body: buf, ContentType: mime }));
   } else {
     const p = path.join(localDir, key);
@@ -65,6 +74,12 @@ export async function putObject(key: string, buf: Buffer, mime: string) {
 export async function readObject(key: string): Promise<Buffer | null> {
   if (key.includes("..")) return null;
   try {
+    if (driver === "db") {
+      const { db, sql } = await dbq();
+      const r = await db.execute(sql`select encode(data, 'base64') as b from demo_files where key = ${key}`);
+      const b = (r.rows?.[0] as { b?: string } | undefined)?.b;
+      return b ? Buffer.from(b, "base64") : null;
+    }
     if (driver === "s3") {
       const r = await client().send(new GetObjectCommand({ Bucket: bucket(), Key: key }));
       return Buffer.from(await r.Body!.transformToByteArray());
@@ -77,7 +92,8 @@ export async function readObject(key: string): Promise<Buffer | null> {
 
 export async function deleteObject(key: string) {
   try {
-    if (driver === "s3") await client().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
+    if (driver === "db") { const { db, sql } = await dbq(); await db.execute(sql`delete from demo_files where key = ${key}`); }
+    else if (driver === "s3") await client().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
     else await fs.unlink(path.join(localDir, key));
   } catch {}
 }
@@ -93,6 +109,11 @@ export const fileUrl = (key: string | null | undefined) => (key ? `/api/files/${
 
 /** كل الملفات المخزنة (للنسخ الاحتياطي) */
 export async function listObjects(): Promise<{ key: string; size: number }[]> {
+  if (driver === "db") {
+    const { db, sql } = await dbq();
+    const r = await db.execute(sql`select key, length(data)::int as size from demo_files order by key`);
+    return (r.rows as { key: string; size: number }[]);
+  }
   if (driver !== "s3") {
     const out: { key: string; size: number }[] = [];
     const walk = async (d: string) => {
