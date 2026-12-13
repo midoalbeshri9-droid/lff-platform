@@ -85,8 +85,12 @@ const pick = <T,>(a: readonly T[]) => a[Math.floor(rnd() * a.length)];
   // اللاعبون والقيود والعقود
   let seq = 0, num = 0, pros = 0;
   const squad = new Map<number, number[]>();
+  // نادٍ واحد بلا لاعبين (الاتحاد العسكري) لتجربة دورة القيد من البداية: يسجّل لاعبيه من حسابه ثم تعتمدهم لجنة القيد
+  const EMPTY = "الاتحاد العسكري";
   for (const c of clubs) {
     const ids: number[] = [];
+    squad.set(c.id, ids);
+    if (c.name === EMPTY) continue;
     for (let i = 0; i < 24; i++) {
       seq++;
       const foreign = i >= 19 && i <= 21;
@@ -120,7 +124,6 @@ const pick = <T,>(a: readonly T[]) => a[Math.floor(rnd() * a.length)];
         await db.update(s.registrations).set({ contractStart: season.startDate, contractEnd: end }).where(eq(s.registrations.id, r.id));
       }
     }
-    squad.set(c.id, ids);
   }
   await db.insert(s.counters).values({ key: `reg:${season.name}`, value: num }).onConflictDoNothing();
   for (const [code, amount, pro] of [["REG_NEW", "100", "500"], ["REG_RENEWAL", "50", "300"], ["REG_TRANSFER", "200", "1000"], ["REG_LOAN", "150", "600"], ["CARD_REPLACEMENT", "25", null], ["STAFF_REG", "50", null]] as const)
@@ -173,6 +176,7 @@ const pick = <T,>(a: readonly T[]) => a[Math.floor(rnd() * a.length)];
       const ev: (typeof s.matchEvents.$inferInsert)[] = [];
       for (const [cid, goals] of [[fx.home, hs], [fx.away, as]] as const) {
         const ps = squad.get(cid)!;
+        if (!ps.length) continue; // النادي بلا لاعبين: نتيجة فقط بلا أحداث
         for (let k = 0; k < goals; k++) ev.push({ matchId: m.id, clubId: cid, playerId: ps[ri(8, ps.length - 1)], type: rnd() > 0.9 ? "PENALTY_GOAL" : "GOAL", minute: ri(3, 90) });
         for (let k = 0, y = ri(0, 3); k < y; k++) ev.push({ matchId: m.id, clubId: cid, playerId: ps[ri(2, ps.length - 1)], type: "YELLOW", minute: ri(10, 90), note: pick(REASONS) });
         if (rnd() > 0.9) ev.push({ matchId: m.id, clubId: cid, playerId: ps[ri(2, ps.length - 1)], type: "RED", minute: ri(30, 90), note: "سلوك عنيف" });
@@ -183,7 +187,7 @@ const pick = <T,>(a: readonly T[]) => a[Math.floor(rnd() * a.length)];
       played++;
     }
   }
-  console.log(`✓ النسخة التجريبية جاهزة: ${clubs.length} ناديًا (مجموعتان)، ${seq} لاعبًا، ${offs.length} حكمًا ومراقبًا، ${total} مباراة (${played} لُعبت واعتُمدت)`);
+  console.log(`✓ النسخة التجريبية جاهزة: ${clubs.length} ناديًا (مجموعتان)، ${seq} لاعبًا (والاتحاد العسكري بلا لاعبين)، ${offs.length} حكمًا ومراقبًا، ${total} مباراة (${played} لُعبت واعتُمدت)`);
   console.log("  الحسابات: admin, president, sec.gen, reg.head, reg.staff, comp.head, comp.staff, ref.head, ref.staff, fin.head, fin.staff, club01..club27, referee1, observer1 — كلمة المرور: Demo@2026");
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
