@@ -14,6 +14,13 @@ const run = (label, cmd) => {
 };
 run("[1/2] تحديث هيكل قاعدة Neon ...", "npx drizzle-kit push --force");
 run("[2/2] ترحيل البيانات ...", "npx tsx src/db/migrate.ts");
+// النسخة التجريبية (إن وُجدت): نفس تحديث الهيكل على قاعدة lff_demo
+if (fs.existsSync(path.join(root, "data", "demo.ok"))) {
+  const d = new URL(url); d.pathname = "/lff_demo";
+  console.log("\n[demo] تحديث هيكل النسخة التجريبية ...");
+  const r = spawnSync("npx drizzle-kit push --force && npx tsx src/db/migrate.ts", { cwd: root, env: { ...env, DATABASE_URL: d.toString(), DIRECT_URL: d.toString() }, stdio: "inherit", shell: true });
+  if (r.status !== 0) console.log("⚠ تعذر تحديث النسخة التجريبية (قاعدة الاتحاد حُدّثت بنجاح)");
+}
 fs.mkdirSync(path.join(root, "data"), { recursive: true });
 fs.writeFileSync(path.join(root, "data", "neon-update.ok"), new Date().toISOString());
 console.log("\n✓ تم تحديث قاعدة Neon");

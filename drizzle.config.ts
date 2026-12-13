@@ -8,5 +8,5 @@ const lite = url.startsWith("pglite:");
 if (lite) fs.mkdirSync(path.resolve(url.replace(/^pglite:/, "")), { recursive: true });
 
 export default lite
-  ? defineConfig({ schema: "./src/db/schema.ts", out: "./drizzle", dialect: "postgresql", driver: "pglite", dbCredentials: { url: path.resolve(url.replace(/^pglite:/, "")) } })
-  : defineConfig({ schema: "./src/db/schema.ts", out: "./drizzle", dialect: "postgresql", dbCredentials: { url } });
+  ? defineConfig({ schema: "./src/db/schema.ts", out: "./drizzle", dialect: "postgresql", tablesFilter: ["!demo_files"], driver: "pglite", dbCredentials: { url: path.resolve(url.replace(/^pglite:/, "")) } })
+  : defineConfig({ schema: "./src/db/schema.ts", out: "./drizzle", dialect: "postgresql", tablesFilter: ["!demo_files"], dbCredentials: { url } });

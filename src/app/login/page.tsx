@@ -1,5 +1,6 @@
 import { login } from "./actions";
 import { Submit } from "@/components/Client";
+import { IS_DEMO, DEMO_ACCOUNTS, DEMO_PASSWORD } from "@/lib/demo";
 
 export const metadata = { title: "تسجيل الدخول" };
 
@@ -59,6 +60,14 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <p className="muted" style={{ fontSize: ".82rem", textAlign: "center", margin: 0 }}>
             يُقفل الحساب 15 دقيقة بعد 5 محاولات فاشلة.
           </p>
+          {IS_DEMO && (
+            <div className="alert info" style={{ marginTop: ".8rem", fontSize: ".85rem" }}>
+              <strong>🧪 حسابات التجربة</strong> — كلمة المرور لكل الحسابات: <code dir="ltr">{DEMO_PASSWORD}</code>
+              <table className="t" style={{ marginTop: ".4rem" }}><tbody>
+                {DEMO_ACCOUNTS.map((a) => <tr key={a.u}><td dir="ltr" style={{ fontFamily: "monospace" }}>{a.u}</td><td>{a.role}</td></tr>)}
+              </tbody></table>
+            </div>
+          )}
         </div>
       </main>
       <footer className="lff-footer">

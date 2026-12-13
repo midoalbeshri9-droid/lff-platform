@@ -121,7 +121,8 @@ export async function secSettings() {
   if (cacheS && Date.now() - cacheS.at < 60000) return cacheS;
   const rows = await db.select().from(settings).where(inArray(settings.key, ["sec_block_foreign", "sec_country_exempt"]));
   const g = (k: string) => rows.find((r) => r.key === k)?.value;
-  cacheS = { at: Date.now(), block: (g("sec_block_foreign") ?? "1") === "1", exempt: (g("sec_country_exempt") ?? "").split(/[,\s،]+/).map((x) => x.trim().toLowerCase()).filter(Boolean) };
+  // النسخة التجريبية: لا منع حسب الدولة (يجرّبها أي شخص من أي مكان)
+  cacheS = { at: Date.now(), block: process.env.DEMO_MODE !== "1" && (g("sec_block_foreign") ?? "1") === "1", exempt: (g("sec_country_exempt") ?? "").split(/[,\s،]+/).map((x) => x.trim().toLowerCase()).filter(Boolean) };
   return cacheS;
 }
 export const resetSecCache = () => { cacheS = null; };
