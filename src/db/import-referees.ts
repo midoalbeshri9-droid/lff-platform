@@ -9,7 +9,7 @@ import * as s from "./schema";
 import { db } from "./index";
 
 type Week = { round: number; group: string; m: [string, string, string, string, string, string, string, string, string][] };
-type Data = { aliases: Record<string, string>; maybeSame: [string, string][]; weeks: Week[] };
+type Data = { source?: string; aliases: Record<string, string>; maybeSame: [string, string][]; weeks: Week[] };
 const BY = "إدخال تكليفات الحكام";
 const ROLES = ["REFEREE", "AR1", "AR2", "FOURTH"] as const;
 const ROLE_AR: Record<string, string> = { REFEREE: "حكم", AR1: "مساعد أول", AR2: "مساعد ثانٍ", FOURTH: "حكم رابع" };
@@ -98,14 +98,14 @@ async function run(apply: boolean, file: string, reportFile: string) {
   }
   out.unshift(`${apply ? "تم التنفيذ" : "فحص فقط — لم يتغير شيء"} — مباريات تُضاف للجدول: ${nMatches}، تعيينات جديدة: ${nNew}، موجودة مسبقًا: ${nSame}، تنبيهات: ${warn.length}`);
   const maybe = D.maybeSame.map(([x, y]) => `«${x}» و«${y}»`);
-  out.push("\n■ أسماء متقاربة أُدخلت كحكمين منفصلين (للتأكد من لجنة الحكام): " + maybe.join("، "));
+  if (D.maybeSame.length) out.push("\n■ أسماء متقاربة أُدخلت كحكمين منفصلين (للتأكد من لجنة الحكام): " + maybe.join("، "));
   if (warn.length) out.push("\n■ تنبيهات:", ...warn.map((x) => "  ! " + x));
   if (apply) {
     for (const t of [...maybe.map((m) => `تأكد: هل ${m} حكم واحد؟ (من كشوف التكليفات)`), ...warn]) {
       const [ex] = await db.select().from(s.dataNotes).where(and(eq(s.dataNotes.title, t), eq(s.dataNotes.status, "OPEN")));
-      if (!ex) await db.insert(s.dataNotes).values({ scope: "REF", title: t, source: "كشوف تكليفات الحكام (الأسابيع 1–5)", createdBy: BY });
+      if (!ex) await db.insert(s.dataNotes).values({ scope: "REF", title: t, source: D.source ?? "كشوف تكليفات الحكام (الأسابيع 1–5)", createdBy: BY });
     }
-    await db.insert(s.auditLogs).values({ userName: BY, action: "إدخال تكليفات الحكام (الأسابيع 1–5)", entity: "Assignment", details: JSON.stringify({ created: created.length, assignments: nNew, matches: nMatches }) });
+    await db.insert(s.auditLogs).values({ userName: BY, action: `إدخال تكليفات الحكام (${D.source ?? "الأسابيع 1–5"})`, entity: "Assignment", details: JSON.stringify({ created: created.length, assignments: nNew, matches: nMatches }) });
   }
   writeFileSync(reportFile, out.join("\n"), "utf8");
   console.log(out[0]);
