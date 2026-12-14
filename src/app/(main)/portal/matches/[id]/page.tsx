@@ -17,6 +17,7 @@ import { ASSIGN_ROLE, EVENT_TYPE, REPORT_STATUS, CARD_REASONS } from "@/lib/labe
 import { fmtDateTime } from "@/lib/util";
 import { PageHead, Flash, Badge, Field, Options, Empty, type SP } from "@/components/ui";
 import { Submit } from "@/components/Client";
+import { TeamPlayerPicker } from "@/components/TeamPlayerPicker";
 import { refAddEvent, refDeleteEvent, refSaveReport, saveEvaluation, saveCommissionerReport, declineAssignment, deleteReportFile } from "../../actions";
 
 export default async function PortalMatch({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
@@ -102,10 +103,10 @@ async function TeamSheets({ m, name }: { m: typeof matches.$inferSelect; name: (
 }
 
 async function RefereeReport({ m, name, season }: { m: typeof matches.$inferSelect; name: (id: number) => string; season: number }) {
-  const squad = await db.select({ s: matchSquads, n: players.fullName }).from(matchSquads).innerJoin(players, eq(players.id, matchSquads.playerId)).where(eq(matchSquads.matchId, m.id)).orderBy(asc(matchSquads.shirtNumber));
+  const squad = await db.select({ s: matchSquads, n: players.fullName, card: players.cardNo }).from(matchSquads).innerJoin(players, eq(players.id, matchSquads.playerId)).where(eq(matchSquads.matchId, m.id)).orderBy(asc(matchSquads.shirtNumber));
   // فريق لم تُدخل قائمته: يُعرض كل لاعبيه المقيدين المعتمدين في الموسم لاختيار اللاعب في الأحداث
   const noSquad = [m.homeClubId, m.awayClubId].filter((cid) => !squad.some((x) => x.s.clubId === cid));
-  const regd = noSquad.length ? await db.select({ id: players.id, n: players.fullName, shirt: registrations.shirtNumber, clubId: registrations.clubId }).from(registrations)
+  const regd = noSquad.length ? await db.select({ id: players.id, n: players.fullName, card: players.cardNo, shirt: registrations.shirtNumber, clubId: registrations.clubId }).from(registrations)
     .innerJoin(players, eq(players.id, registrations.playerId))
     .where(and(inArray(registrations.clubId, noSquad), eq(registrations.seasonId, season), eq(registrations.status, "APPROVED"))).orderBy(asc(registrations.shirtNumber), asc(players.fullName)) : [];
   const evs = await db.select({ e: matchEvents, n: players.fullName }).from(matchEvents).leftJoin(players, eq(players.id, matchEvents.playerId)).where(eq(matchEvents.matchId, m.id)).orderBy(asc(matchEvents.minute), asc(matchEvents.id));
@@ -130,16 +131,9 @@ async function RefereeReport({ m, name, season }: { m: typeof matches.$inferSele
             <input type="hidden" name="matchId" value={m.id} />
             <Field label="الحدث"><select name="type"><Options map={EVENT_TYPE} /></select></Field>
             <Field label="الدقيقة"><input type="number" name="minute" min={0} max={130} /></Field>
-            <Field label="الفريق"><select name="clubId"><option value={m.homeClubId}>{name(m.homeClubId)}</option><option value={m.awayClubId}>{name(m.awayClubId)}</option></select></Field>
-            <Field label="اللاعب">
-              <select name="playerId"><option value="">—</option>
-                {[m.homeClubId, m.awayClubId].map((cid) => <optgroup key={cid} label={noSquad.includes(cid) ? `${name(cid)} — كل المقيدين` : name(cid)}>
-                  {noSquad.includes(cid)
-                    ? regd.filter((r) => r.clubId === cid).map((r) => <option key={r.id} value={r.id}>{r.shirt ? `${r.shirt} - ` : ""}{r.n}</option>)
-                    : squad.filter((s) => s.s.clubId === cid).map((s) => <option key={s.s.playerId} value={s.s.playerId}>{s.s.shirtNumber ? `${s.s.shirtNumber} - ` : ""}{s.n}</option>)}
-                </optgroup>)}
-              </select>
-            </Field>
+            <TeamPlayerPicker
+              teams={[m.homeClubId, m.awayClubId].map((cid) => ({ id: cid, name: name(cid), note: noSquad.includes(cid) ? "كل المقيدين (لم تُدخل القائمة)" : undefined }))}
+              players={[...squad.map((x) => ({ id: x.s.playerId, name: x.n, card: x.card, shirt: x.s.shirtNumber, clubId: x.s.clubId })), ...regd.map((r) => ({ id: r.id, name: r.n, card: r.card, shirt: r.shirt, clubId: r.clubId }))]} />
             <Field label="ملاحظة"><input type="text" name="note" /></Field>
             <div style={{ alignSelf: "end" }}><Submit className="btn btn-light">+ إضافة حدث</Submit></div>
           </form>

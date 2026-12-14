@@ -13,6 +13,7 @@ import { sanctions } from "@/db/schema";
 import { matchNotices } from "@/lib/sanctions";
 import { fmtDateTime, toLocalInput, dayOf } from "@/lib/util";
 import { PageHead, Flash, Badge, Empty, Field, Options, type SP } from "@/components/ui";
+import { TeamPlayerPicker } from "@/components/TeamPlayerPicker";
 import { Submit } from "@/components/Client";
 import { LineupForm } from "@/components/LineupForm";
 import { saveMatch, deleteMatch, committeeLineup, addEvent, deleteEvent, setResult, approveReport, returnReport, setPenalties } from "../../competitions/actions";
@@ -88,11 +89,11 @@ async function Report({ m, u, name }: { m: typeof matches.$inferSelect; u: Await
   const [comp] = await db.select({ season: competitions.seasonId }).from(competitions).where(eq(competitions.id, m.competitionId));
   const clubStaff = await db.select({ id: staff.id, name: staff.fullName, role: staff.role, clubId: staff.clubId }).from(staff)
     .where(and(inArray(staff.clubId, [m.homeClubId, m.awayClubId]), eq(staff.seasonId, comp.season), eq(staff.status, "APPROVED"))).orderBy(staff.fullName);
-  const squad = await db.select({ s: matchSquads, name: players.fullName }).from(matchSquads).innerJoin(players, eq(players.id, matchSquads.playerId)).where(eq(matchSquads.matchId, m.id));
+  const squad = await db.select({ s: matchSquads, name: players.fullName, card: players.cardNo }).from(matchSquads).innerJoin(players, eq(players.id, matchSquads.playerId)).where(eq(matchSquads.matchId, m.id));
   const can = u.can("comp.reports") && m.reportStatus !== "APPROVED";
   // نادٍ لم تُدخل قائمته للمباراة: يُعرض لاعبوه المقيدون المعتمدون في الموسم
   const noSquad = [m.homeClubId, m.awayClubId].filter((cid) => !squad.some((s) => s.s.clubId === cid));
-  const regd = can && noSquad.length ? await db.select({ id: players.id, name: players.fullName, shirt: registrations.shirtNumber, clubId: registrations.clubId }).from(registrations)
+  const regd = can && noSquad.length ? await db.select({ id: players.id, name: players.fullName, card: players.cardNo, shirt: registrations.shirtNumber, clubId: registrations.clubId }).from(registrations)
     .innerJoin(players, eq(players.id, registrations.playerId))
     .where(and(inArray(registrations.clubId, noSquad), eq(registrations.seasonId, comp.season), eq(registrations.status, "APPROVED")))
     .orderBy(asc(registrations.shirtNumber), asc(players.fullName)) : [];
@@ -114,18 +115,9 @@ async function Report({ m, u, name }: { m: typeof matches.$inferSelect; u: Await
               <input type="hidden" name="matchId" value={m.id} />
               <Field label="الحدث"><select name="type"><Options map={EVENT_TYPE} /></select></Field>
               <Field label="الدقيقة"><input type="number" name="minute" min={0} max={130} /></Field>
-              <Field label="اللاعب">
-                <select name="playerId"><option value="">—</option>
-                  {[m.homeClubId, m.awayClubId].map((cid) => (
-                    <optgroup key={cid} label={noSquad.includes(cid) ? `${name(cid)} — كل المقيدين (لم تُدخل القائمة)` : name(cid)}>
-                      {noSquad.includes(cid)
-                        ? regd.filter((r) => r.clubId === cid).map((r) => <option key={r.id} value={r.id}>{r.shirt ? `${r.shirt} - ` : ""}{r.name}</option>)
-                        : squad.filter((s) => s.s.clubId === cid).map((s) => <option key={s.s.playerId} value={s.s.playerId}>{s.s.shirtNumber ? `${s.s.shirtNumber} - ` : ""}{s.name}</option>)}
-                    </optgroup>
-                  ))}
-                </select>
-              </Field>
-              <Field label="الفريق"><select name="clubId"><option value={m.homeClubId}>{name(m.homeClubId)}</option><option value={m.awayClubId}>{name(m.awayClubId)}</option></select></Field>
+              <TeamPlayerPicker
+                teams={[m.homeClubId, m.awayClubId].map((cid) => ({ id: cid, name: name(cid), note: noSquad.includes(cid) ? "كل المقيدين (لم تُدخل القائمة)" : undefined }))}
+                players={[...squad.map((x) => ({ id: x.s.playerId, name: x.name, card: x.card, shirt: x.s.shirtNumber, clubId: x.s.clubId })), ...regd.map((r) => ({ id: r.id, name: r.name, card: r.card, shirt: r.shirt, clubId: r.clubId }))]} />
               <Field label="سبب البطاقة / ملاحظة"><input type="text" name="note" list="card-reasons" /></Field>
               <datalist id="card-reasons">{CARD_REASONS.map((x) => <option key={x} value={x} />)}</datalist>
               <fieldset className="full box" style={{ padding: ".3rem .6rem" }}><legend style={{ fontSize: ".82rem" }}>بطاقة لمرافق (جهاز فني أو إداري) بدل اللاعب</legend>
