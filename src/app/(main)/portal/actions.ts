@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { getTemplate, answersFrom, requireAnswers } from "@/lib/reports";
 import { saveUpload, ALLOWED_DOC } from "@/lib/storage";
-import { assignments, matches, matchEvents, matchSquads, evaluations, matchReportForms, reportFiles } from "@/db/schema";
+import { assignments, matches, matchEvents, matchSquads, evaluations, matchReportForms, reportFiles, registrations, competitions } from "@/db/schema";
 import { requireOfficialUser } from "@/lib/auth";
 import { audit, notifyRoles, notifyStaff } from "@/lib/audit";
 import { attempt, str, req, int, UserError } from "@/lib/util";
@@ -38,12 +38,17 @@ export async function refAddEvent(f: FormData) {
     if (playerId) {
       const [own] = await db.select({ c: matchSquads.clubId }).from(matchSquads).where(and(eq(matchSquads.matchId, matchId), eq(matchSquads.playerId, playerId)));
       if (own) clubId = own.c;
+      else {
+        // لا قائمة لفريقه في المباراة: يُقبل لاعب مقيد معتمد لدى أحد الفريقين، ويؤخذ فريقه من قيده
+        const [c0] = await db.select({ s: competitions.seasonId }).from(competitions).where(eq(competitions.id, m.competitionId));
+        const [rg] = await db.select({ c: registrations.clubId }).from(registrations).where(and(eq(registrations.playerId, playerId), eq(registrations.seasonId, c0.s), eq(registrations.status, "APPROVED"), inArray(registrations.clubId, [m.homeClubId, m.awayClubId])));
+        if (!rg) throw new UserError("اللاعب ليس مقيدًا لدى أحد فريقي المباراة");
+        const [has] = await db.select({ id: matchSquads.id }).from(matchSquads).where(and(eq(matchSquads.matchId, matchId), eq(matchSquads.clubId, rg.c))).limit(1);
+        if (has) throw new UserError("اللاعب ليس في قائمة فريقه لهذه المباراة");
+        clubId = rg.c;
+      }
     }
     if (![m.homeClubId, m.awayClubId].includes(clubId)) throw new UserError("الفريق غير صحيح");
-    if (playerId) {
-      const [s] = await db.select().from(matchSquads).where(and(eq(matchSquads.matchId, matchId), eq(matchSquads.clubId, clubId), eq(matchSquads.playerId, playerId)));
-      if (!s) throw new UserError("اللاعب ليس في قائمة هذا الفريق في المباراة");
-    }
     const type = str(f, "type") as "GOAL" | "SUB_IN";
     if (type === "SUB_IN") await subsLimitCheck(matchId, clubId, int(f, "minute"));
     if (type === "SUB_IN" && playerId) await foreignOnPitchCheck(matchId, clubId, playerId);

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, eq, asc, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { assignments, matches, clubs, competitions, matchSquads, matchEvents, players, officials, evaluations, matchReportForms, reportFiles, officialExpenses } from "@/db/schema";
+import { assignments, matches, clubs, competitions, matchSquads, matchEvents, players, officials, evaluations, matchReportForms, reportFiles, officialExpenses, registrations } from "@/db/schema";
 import { submitExpense, deleteExpense } from "../../expense-actions";
 import { EXPENSE_KIND, EXPENSE_STATUS } from "@/lib/labels";
 import { getTemplate } from "@/lib/reports";
@@ -56,7 +56,8 @@ export default async function PortalMatch({ params, searchParams }: { params: Pr
         <strong>صفتك: </strong>{roles.map((r) => <span key={r} className="b b-indigo" style={{ marginInlineEnd: 6 }}>{ASSIGN_ROLE[r]}</span>)}
         <div className="tag-list mt">{crew.map((x) => <span key={x.a.id} className="b b-gray">{ASSIGN_ROLE[x.a.role]}: {x.name}</span>)}</div>
       </div>
-      {roles.includes("REFEREE") && <RefereeReport m={m} name={name} />}
+      <TeamSheets m={m} name={name} />
+      {roles.includes("REFEREE") && <RefereeReport m={m} name={name} season={c.seasonId} />}
       {roles.includes("COMMISSIONER") && <CommReport matchId={id} />}
       {roles.includes("REF_OBSERVER") && !roles.includes("COMMISSIONER") && <ObserverEval matchId={id} observerId={u.officialId} crew={crew.filter((x) => ["REFEREE", "AR1", "AR2", "FOURTH", "VAR"].includes(x.a.role))} />}
       {!roles.some((r) => ["REFEREE", "REF_OBSERVER", "COMMISSIONER"].includes(r)) && <div className="alert info">لا يُطلب منك تقرير في هذه المباراة — يكتب حكم الساحة تقرير المباراة.</div>}
@@ -73,8 +74,40 @@ export default async function PortalMatch({ params, searchParams }: { params: Pr
   );
 }
 
-async function RefereeReport({ m, name }: { m: typeof matches.$inferSelect; name: (id: number) => string }) {
+/** قائمتا الفريقين كما أرسلهما الناديان (الأساسيون والاحتياط والقائد) — يراها كل طاقم المباراة */
+async function TeamSheets({ m, name }: { m: typeof matches.$inferSelect; name: (id: number) => string }) {
   const squad = await db.select({ s: matchSquads, n: players.fullName }).from(matchSquads).innerJoin(players, eq(players.id, matchSquads.playerId)).where(eq(matchSquads.matchId, m.id)).orderBy(asc(matchSquads.shirtNumber));
+  const li = (x: (typeof squad)[number]) => <li key={x.s.playerId}>{x.s.shirtNumber ? <strong>{x.s.shirtNumber}</strong> : "—"} {x.n}{x.s.isCaptain ? " (القائد)" : ""}</li>;
+  return (
+    <div className="card">
+      <h2>📋 قائمتا الفريقين</h2>
+      <div className="grid g2">
+        {[m.homeClubId, m.awayClubId].map((cid) => {
+          const l = squad.filter((x) => x.s.clubId === cid), st = l.filter((x) => x.s.isStarter), bn = l.filter((x) => !x.s.isStarter);
+          return (
+            <div key={cid} className="box">
+              <h3 style={{ marginTop: 0 }}>{name(cid)}</h3>
+              {l.length === 0 ? <div className="muted">لم تُدخل قائمة هذا الفريق للمباراة بعد</div> : (
+                <>
+                  <strong>الأساسيون ({st.length})</strong><ol style={{ margin: ".3rem 1.2rem .6rem" }}>{st.map(li)}</ol>
+                  <strong>الاحتياط ({bn.length})</strong>{bn.length ? <ol style={{ margin: ".3rem 1.2rem 0" }}>{bn.map(li)}</ol> : <div className="muted">لا احتياط</div>}
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+async function RefereeReport({ m, name, season }: { m: typeof matches.$inferSelect; name: (id: number) => string; season: number }) {
+  const squad = await db.select({ s: matchSquads, n: players.fullName }).from(matchSquads).innerJoin(players, eq(players.id, matchSquads.playerId)).where(eq(matchSquads.matchId, m.id)).orderBy(asc(matchSquads.shirtNumber));
+  // فريق لم تُدخل قائمته: يُعرض كل لاعبيه المقيدين المعتمدين في الموسم لاختيار اللاعب في الأحداث
+  const noSquad = [m.homeClubId, m.awayClubId].filter((cid) => !squad.some((x) => x.s.clubId === cid));
+  const regd = noSquad.length ? await db.select({ id: players.id, n: players.fullName, shirt: registrations.shirtNumber, clubId: registrations.clubId }).from(registrations)
+    .innerJoin(players, eq(players.id, registrations.playerId))
+    .where(and(inArray(registrations.clubId, noSquad), eq(registrations.seasonId, season), eq(registrations.status, "APPROVED"))).orderBy(asc(registrations.shirtNumber), asc(players.fullName)) : [];
   const evs = await db.select({ e: matchEvents, n: players.fullName }).from(matchEvents).leftJoin(players, eq(players.id, matchEvents.playerId)).where(eq(matchEvents.matchId, m.id)).orderBy(asc(matchEvents.minute), asc(matchEvents.id));
   const edit = m.reportStatus === "NONE" || m.reportStatus === "RETURNED";
   const tpl = await getTemplate("REFEREE");
@@ -84,7 +117,7 @@ async function RefereeReport({ m, name }: { m: typeof matches.$inferSelect; name
       <div className="card">
         <div className="card-head"><h2>تقرير المباراة (حكم الساحة)</h2><Badge v={REPORT_STATUS[m.reportStatus]} /></div>
         {m.reportStatus === "RETURNED" && <div className="alert warn">أعادت لجنة المسابقات التقرير: {m.reportReturn}</div>}
-        {squad.length === 0 && <div className="alert info">لم تُرسل قوائم الفريقين بعد. يمكنك تسجيل الأحداث بدون اختيار اللاعب.</div>}
+        {noSquad.length > 0 && <div className="alert info">لم تُدخل قائمة {noSquad.map(name).join(" و")} للمباراة — في خانة «اللاعب» تظهر كل أسماء لاعبيه المقيدين، ويُحدَّد الفريق تلقائيًا من اللاعب.</div>}
         <h3>الأحداث</h3>
         {evs.length === 0 ? <Empty>لم تُسجل أحداث</Empty> : (
           <table className="t"><tbody>{evs.map(({ e, n }) => (
@@ -100,7 +133,11 @@ async function RefereeReport({ m, name }: { m: typeof matches.$inferSelect; name
             <Field label="الفريق"><select name="clubId"><option value={m.homeClubId}>{name(m.homeClubId)}</option><option value={m.awayClubId}>{name(m.awayClubId)}</option></select></Field>
             <Field label="اللاعب">
               <select name="playerId"><option value="">—</option>
-                {[m.homeClubId, m.awayClubId].map((cid) => <optgroup key={cid} label={name(cid)}>{squad.filter((s) => s.s.clubId === cid).map((s) => <option key={s.s.playerId} value={s.s.playerId}>{s.s.shirtNumber ? `${s.s.shirtNumber} - ` : ""}{s.n}</option>)}</optgroup>)}
+                {[m.homeClubId, m.awayClubId].map((cid) => <optgroup key={cid} label={noSquad.includes(cid) ? `${name(cid)} — كل المقيدين` : name(cid)}>
+                  {noSquad.includes(cid)
+                    ? regd.filter((r) => r.clubId === cid).map((r) => <option key={r.id} value={r.id}>{r.shirt ? `${r.shirt} - ` : ""}{r.n}</option>)
+                    : squad.filter((s) => s.s.clubId === cid).map((s) => <option key={s.s.playerId} value={s.s.playerId}>{s.s.shirtNumber ? `${s.s.shirtNumber} - ` : ""}{s.n}</option>)}
+                </optgroup>)}
               </select>
             </Field>
             <Field label="ملاحظة"><input type="text" name="note" /></Field>
