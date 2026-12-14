@@ -8,6 +8,7 @@ import { requireOfficialUser } from "@/lib/auth";
 import { audit, notifyRoles, notifyStaff } from "@/lib/audit";
 import { attempt, str, req, int, UserError } from "@/lib/util";
 import { foreignOnPitchCheck, subsLimitCheck } from "@/lib/competition";
+import { sheetFrom, sheetError, SUPERSEDED } from "@/lib/refSheet";
 import { cleanReport, validateReport, draftError, evalTotal, CRITERIA, EVAL_ROLES, type EvalRole } from "@/lib/observerForm";
 
 /** يتحقق أن المستخدم معيّن (تعيينًا معتمدًا) في هذه المباراة بهذا الدور */
@@ -52,6 +53,16 @@ export async function refAddEvent(f: FormData) {
     const type = str(f, "type") as "GOAL" | "SUB_IN";
     if (type === "SUB_IN") await subsLimitCheck(matchId, clubId, int(f, "minute"));
     if (type === "SUB_IN" && playerId) await foreignOnPitchCheck(matchId, clubId, playerId);
+    const outId = int(f, "playerOutId");
+    if (type === "SUB_IN" && outId) {
+      // تبديل: اللاعب الداخل والخارج في نفس الدقيقة (يظهران سطرًا واحدًا في التقرير)
+      if (outId === playerId) throw new UserError("اللاعب الداخل والخارج لا يكونان نفس اللاعب");
+      await db.insert(matchEvents).values([
+        { matchId, clubId, playerId, type, minute: int(f, "minute"), note: str(f, "note") },
+        { matchId, clubId, playerId: outId, type: "SUB_OUT", minute: int(f, "minute") },
+      ]);
+      return "تم تسجيل التبديل";
+    }
     await db.insert(matchEvents).values({ matchId, clubId, playerId, type, minute: int(f, "minute"), note: str(f, "note") });
     return "تمت إضافة الحدث";
   });
@@ -163,10 +174,11 @@ export async function saveCommissionerReport(f: FormData) {
 /** حفظ خانات نموذج التقرير (نسخة من النموذج الحالي ما دام التقرير قابلًا للتعديل) */
 async function saveForm(kind: "REFEREE" | "COMMISSIONER", matchId: number, officialId: number, f: FormData, submit: boolean, data?: import("@/db/schema").ObserverReport) {
   const t = await getTemplate(kind);
-  const fields = data ? [] : t.fields; // تقرير المراقب: النموذج المعتمد بدل الخانات المصممة
-  const answers = answersFrom(f, fields);
+  const fields = data ? [] : kind === "REFEREE" ? t.fields.filter((x) => !SUPERSEDED.includes(x.id)) : t.fields; // تقرير المراقب: النموذج المعتمد بدل الخانات المصممة
+  const answers = { ...answersFrom(f, fields), ...(kind === "REFEREE" ? sheetFrom(f) : {}) };
   if (submit) {
     requireAnswers(fields, answers);
+    if (kind === "REFEREE") { const e = sheetError(answers); if (e) throw new UserError(e); }
     if (t.requireAttachment) {
       const [x] = await db.select({ id: reportFiles.id }).from(reportFiles).where(and(eq(reportFiles.matchId, matchId), eq(reportFiles.kind, kind))).limit(1);
       if (!x) throw new UserError("أرفق التقرير الورقي (صورة أو PDF) قبل الإرسال");

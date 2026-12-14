@@ -52,6 +52,7 @@ export default async function MatchPage({ params, searchParams }: { params: Prom
         actions={<>
           {u.can("comp.sanctions") && <Link className="btn btn-danger" href={`/competitions/sanctions/new?match=${id}`}>⚖ قرار عقوبة</Link>}
           <Link className="btn btn-light" href={`/print/match/${id}`} target="_blank">🖨 ورقة المباراة</Link>
+          <Link className="btn btn-light" href={`/print/referee-report/${id}`} target="_blank">🖨 تقرير الحكم</Link>
           {u.can("archive.view") && <Link className="btn btn-light" href={`/archive?match=${id}`}>🗄 وثائق المباراة</Link>}
         </>} />
       <Flash sp={sp} />

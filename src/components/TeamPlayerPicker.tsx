@@ -4,7 +4,7 @@ import { useState } from "react";
 export type PickPlayer = { id: number; name: string; card: string | null; shirt: number | null; clubId: number };
 
 /** اختيار الفريق ثم اللاعب: قائمة اللاعبين تعرض لاعبي الفريق المختار فقط، مع رقم القميص ورقم البطاقة */
-export function TeamPlayerPicker({ teams, players, hint }: { teams: { id: number; name: string; note?: string }[]; players: PickPlayer[]; hint?: string }) {
+export function TeamPlayerPicker({ teams, players, hint, subOut = true }: { teams: { id: number; name: string; note?: string }[]; players: PickPlayer[]; hint?: string; subOut?: boolean }) {
   const [team, setTeam] = useState<number>(teams[0]?.id ?? 0);
   const list = players.filter((p) => p.clubId === team);
   const t = teams.find((x) => x.id === team);
@@ -24,6 +24,16 @@ export function TeamPlayerPicker({ teams, players, hint }: { teams: { id: number
         </select>
         {hint && <div className="hint">{hint}</div>}
       </div>
+      {subOut && (
+        <div className="field">
+          <label>اللاعب الخارج (للتبديل فقط)</label>
+          <select name="playerOutId" key={`o${team}`} defaultValue="">
+            <option value="">—</option>
+            {list.map((p) => <option key={p.id} value={p.id}>{p.shirt ? `${p.shirt} - ` : ""}{p.name}{p.card ? ` — ${p.card}` : ""}</option>)}
+          </select>
+          <div className="hint">عند اختيار «دخول»: اللاعب أعلاه هو الداخل، وهذا هو الخارج</div>
+        </div>
+      )}
     </>
   );
 }

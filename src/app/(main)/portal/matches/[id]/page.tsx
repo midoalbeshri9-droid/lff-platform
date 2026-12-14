@@ -6,6 +6,7 @@ import { assignments, matches, clubs, competitions, matchSquads, matchEvents, pl
 import { submitExpense, deleteExpense } from "../../expense-actions";
 import { EXPENSE_KIND, EXPENSE_STATUS } from "@/lib/labels";
 import { getTemplate } from "@/lib/reports";
+import { MATCH_STATE, WEATHER, PERIODS, SUPERSEDED } from "@/lib/refSheet";
 import { fileUrl } from "@/lib/storage";
 import { ReportFields } from "@/components/ReportFields";
 import { ReportFileUploader } from "@/components/ReportFileUploader";
@@ -113,10 +114,11 @@ async function RefereeReport({ m, name, season }: { m: typeof matches.$inferSele
   const edit = m.reportStatus === "NONE" || m.reportStatus === "RETURNED";
   const tpl = await getTemplate("REFEREE");
   const [form] = await db.select().from(matchReportForms).where(and(eq(matchReportForms.matchId, m.id), eq(matchReportForms.kind, "REFEREE")));
+  const A = form?.answers ?? {};
   return (
     <>
       <div className="card">
-        <div className="card-head"><h2>تقرير المباراة (حكم الساحة)</h2><Badge v={REPORT_STATUS[m.reportStatus]} /></div>
+        <div className="card-head"><h2>تقرير المباراة (حكم الساحة)</h2><div className="row" style={{ gap: 6 }}><Link className="btn btn-sm btn-light" href={`/print/referee-report/${m.id}`} target="_blank">🖨 التقرير المطبوع</Link><Badge v={REPORT_STATUS[m.reportStatus]} /></div></div>
         {m.reportStatus === "RETURNED" && <div className="alert warn">أعادت لجنة المسابقات التقرير: {m.reportReturn}</div>}
         {noSquad.length > 0 && <div className="alert info">لم تُدخل قائمة {noSquad.map(name).join(" و")} للمباراة — في خانة «اللاعب» تظهر كل أسماء لاعبيه المقيدين، ويُحدَّد الفريق تلقائيًا من اللاعب.</div>}
         <h3>الأحداث</h3>
@@ -151,8 +153,29 @@ async function RefereeReport({ m, name, season }: { m: typeof matches.$inferSele
         <div className="form">
           <Field label="الحضور الجماهيري التقريبي"><input type="number" name="attendance" defaultValue={m.attendance ?? ""} disabled={!edit} /></Field>
         </div>
+        <h3 className="mt">بيانات المباراة والتوقيت</h3>
+        <div className="form f3">
+          <Field label="حالة المباراة *"><select name="_state" defaultValue={A._state ?? ""} disabled={!edit}><option value="">— اختر —</option>{MATCH_STATE.map((x) => <option key={x}>{x}</option>)}</select></Field>
+          <Field label="حالة الطقس"><select name="_weather" defaultValue={A._weather ?? ""} disabled={!edit}><option value="">— اختر —</option>{WEATHER.map((x) => <option key={x}>{x}</option>)}</select></Field>
+          <Field label="ركلة البداية لصالح"><select name="_toss" defaultValue={A._toss ?? ""} disabled={!edit}><option value="">— اختر —</option><option>{name(m.homeClubId)}</option><option>{name(m.awayClubId)}</option></select></Field>
+        </div>
+        <div className="table-wrap mt"><table className="t">
+          <thead><tr><th>الشوط</th><th>زمن البداية</th><th>زمن النهاية</th><th>الوقت بدل الضائع (دقائق)</th></tr></thead>
+          <tbody>{PERIODS.map(([p, label]) => (
+            <tr key={p}><td><strong>{label}</strong>{p.startsWith("e") && <div className="muted" style={{ fontSize: ".75rem" }}>إن لُعب</div>}</td>
+              <td><input type="time" name={`_${p}s`} defaultValue={A[`_${p}s`] ?? ""} disabled={!edit} /></td>
+              <td><input type="time" name={`_${p}e`} defaultValue={A[`_${p}e`] ?? ""} disabled={!edit} /></td>
+              <td><input type="number" min={0} max={30} name={`_${p}a`} defaultValue={A[`_${p}a`] ?? ""} disabled={!edit} style={{ width: 90 }} /></td></tr>
+          ))}</tbody>
+        </table></div>
+        <div className="row mt" style={{ gap: 8 }}>
+          <strong>ركلات الترجيح (إن وُجدت):</strong>
+          <span>{name(m.homeClubId)}</span><input type="number" min={0} name="_penH" defaultValue={A._penH ?? ""} disabled={!edit} style={{ width: 70 }} />
+          <span>:</span><input type="number" min={0} name="_penA" defaultValue={A._penA ?? ""} disabled={!edit} style={{ width: 70 }} /><span>{name(m.awayClubId)}</span>
+        </div>
+        <p className="muted" style={{ fontSize: ".8rem" }}>نتيجة كل شوط تُحسب تلقائيًا من الأهداف المسجلة ودقائقها، وتظهر في التقرير المطبوع.</p>
         <h3 className="mt">{tpl.title}</h3>
-        <ReportFields fields={form?.isSubmitted && !edit ? form.fields : tpl.fields} answers={form?.answers ?? {}} disabled={!edit} />
+        <ReportFields fields={(form?.isSubmitted && !edit ? form.fields : tpl.fields).filter((x) => !SUPERSEDED.includes(x.id))} answers={form?.answers ?? {}} disabled={!edit} />
         {edit && <div className="btn-row mt"><Submit className="btn btn-light" name="submit" value="0">💾 حفظ مسودة</Submit><Submit name="submit" value="1" confirm="إرسال التقرير للجنة المسابقات؟ لن تتمكن من التعديل بعد الإرسال.">📤 إرسال التقرير</Submit></div>}
       </form>
       <Attachments matchId={m.id} kind="REFEREE" edit={edit} required={tpl.requireAttachment} />

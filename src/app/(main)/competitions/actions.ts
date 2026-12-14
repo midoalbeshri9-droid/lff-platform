@@ -505,6 +505,11 @@ export async function addEvent(f: FormData) {
     }
     if (type === "SUB_IN") await subsLimitCheck(matchId, clubId, int(f, "minute"));
     if (type === "SUB_IN" && playerId) await foreignOnPitchCheck(matchId, clubId, playerId);
+    const outId = int(f, "playerOutId");
+    if (type === "SUB_IN" && outId) {
+      if (outId === playerId) throw new UserError("اللاعب الداخل والخارج لا يكونان نفس اللاعب");
+      await db.insert(matchEvents).values({ matchId, clubId, playerId: outId, type: "SUB_OUT", minute: int(f, "minute") });
+    }
     await db.insert(matchEvents).values({ matchId, clubId, playerId, type, minute: int(f, "minute"), note: str(f, "note") });
     await audit(u, "إضافة حدث مباراة", "Match", matchId);
     return "تمت الإضافة";
