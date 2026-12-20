@@ -104,7 +104,7 @@ export default async function SanctionPage({ params, searchParams }: { params: P
             <ul style={{ paddingInlineStart: "1.2rem", margin: 0, fontSize: ".9rem" }}>
               {s.suspensionId && <li>إيقاف مسجل يمنع إشراك اللاعب في القوائم</li>}
               {s.type === "POINTS_DEDUCTION" && <li>خصم {s.points} نقطة يظهر في جدول الترتيب</li>}
-              {s.type === "FORFEIT" && <li>المباراة محتسبة 0-3</li>}
+              {s.type === "FORFEIT" && <li>المباراة محتسبة خسارة اعتبارية{m && m.homeScore != null ? ` (${m.homeScore} - ${m.awayScore})` : ""} — النتيجة حسب إعداد المسابقة (صفر - 2)، أو النتيجة الفعلية إن كان الفارق أكبر</li>}
               {s.type === "REGISTRATION_BAN" && <li>النادي ممنوع من إرسال طلبات القيد حتى {fmtDate(s.toDate)}</li>}
               {s.chargeId && <li>غرامة مسجلة في حساب النادي لدى اللجنة المالية</li>}
               {(s.type === "CLOSED_DOORS" || s.type === "VENUE_CHANGE") && <li>تظهر في صفحة المباراة وورقتها</li>}

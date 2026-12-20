@@ -179,7 +179,7 @@ export const SANCTION_TYPE: Record<string, string> = {
   POINTS_DEDUCTION: "خصم نقاط",
   CLOSED_DOORS: "اللعب دون جمهور",
   VENUE_CHANGE: "نقل المباراة لملعب آخر",
-  FORFEIT: "خسارة اعتبارية (0-3)",
+  FORFEIT: "خسارة اعتبارية",
   REGISTRATION_BAN: "منع التسجيل والانتقالات",
 };
 /** أي العقوبات تصلح لأي هدف */
