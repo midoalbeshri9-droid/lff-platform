@@ -78,3 +78,25 @@ export function Tilt({ children, className }: { children: React.ReactNode; class
     </div>
   );
 }
+
+/** عدّاد تنازلي لموعد المباراة القادمة */
+export function Countdown({ to, className, cellClass }: { to: string; className?: string; cellClass?: string }) {
+  const target = new Date(to).getTime();
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => { setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const left = Math.max(0, target - (now ?? target));
+  const parts = [
+    { v: Math.floor(left / 864e5), l: "يوم" },
+    { v: Math.floor(left / 36e5) % 24, l: "ساعة" },
+    { v: Math.floor(left / 6e4) % 60, l: "دقيقة" },
+    { v: Math.floor(left / 1e3) % 60, l: "ثانية" },
+  ];
+  if (now !== null && left === 0) return <div className={className}><b>⚽ المباراة انطلقت</b></div>;
+  return (
+    <div className={className} dir="rtl">
+      {parts.map((p) => (
+        <div key={p.l} className={cellClass}><b>{now === null ? "--" : String(p.v).padStart(2, "0")}</b><span>{p.l}</span></div>
+      ))}
+    </div>
+  );
+}

@@ -5,7 +5,9 @@ import { count, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { getCurrentUser, homeFor } from "@/lib/auth";
-import { Counter, Partners, RevealOnScroll, Tilt } from "@/components/landing/LandingFx";
+import { Countdown, Counter, Partners, RevealOnScroll, Tilt } from "@/components/landing/LandingFx";
+import { LibyaMap } from "@/components/landing/LibyaMap";
+import { landingData, type TickerItem } from "@/lib/landing";
 import css from "./landing.module.css";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +36,33 @@ const MODULES = [
   { icon: "💰", title: "اللجنة المالية", text: "الغرامات والرسوم ومستحقات الحكام مسجّلة على حساب كل نادي بوضوح." },
 ];
 
+const TZ = "Africa/Tripoli";
+const dayLbl = (iso: string) => {
+  const d = new Date(iso), n = new Date();
+  const f = (x: Date) => x.toLocaleDateString("en-CA", { timeZone: TZ });
+  const diff = Math.round((Date.parse(f(d)) - Date.parse(f(n))) / 864e5);
+  if (diff === 0) return "اليوم";
+  if (diff === 1) return "غدًا";
+  if (diff === -1) return "أمس";
+  return d.toLocaleDateString("ar-LY", { weekday: "long", day: "numeric", month: "numeric", timeZone: TZ });
+};
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
+
+function TickerRow({ m }: { m: TickerItem }) {
+  const done = m.status === "PLAYED" || m.status === "FORFEIT";
+  return (
+    <span className={css.tick}>
+      <span className={css.tickDay}>{m.kickoff ? dayLbl(m.kickoff) : ""}</span>
+      <b>{m.home}</b>
+      {done ? <span className={css.tickScore}>{m.hs} – {m.as}</span>
+        : m.status === "POSTPONED" ? <span className={css.tickPost}>مؤجلة</span>
+        : <span className={css.tickTime}>{m.kickoff ? hhmm(m.kickoff) : "—"}</span>}
+      <b>{m.away}</b>
+      {m.venue && <span className={css.tickVenue}>📍 {m.venue}</span>}
+    </span>
+  );
+}
+
 const FLOW = [
   { k: "النادي", t: "يقدّم القوائم والطلبات" },
   { k: "لجنة القيد", t: "تراجع وتعتمد" },
@@ -45,7 +74,7 @@ const FLOW = [
 export default async function Root() {
   const u = await getCurrentUser();
   if (u) redirect(homeFor(u));
-  const st = await stats();
+  const [st, L] = await Promise.all([stats(), landingData()]);
 
   return (
     <div className={css.page}>
@@ -68,6 +97,16 @@ export default async function Root() {
           <rect x="930" y="160" width="50" height="100" />
         </svg>
 
+        {L.ticker.length > 0 && (
+          <div className={css.ticker} aria-label="مباريات الدوري">
+            <span className={css.tickerTag}><i />مباريات الدوري</span>
+            <div className={css.tickerTrack}>
+              <div className={css.tickerMove} style={{ animationDuration: `${Math.max(30, L.ticker.length * 7)}s` }}>
+                {[0, 1].map((k) => <div key={k} className={css.tickerSet} aria-hidden={k === 1}>{L.ticker.map((m) => <TickerRow key={`${k}-${m.id}`} m={m} />)}</div>)}
+              </div>
+            </div>
+          </div>
+        )}
         <nav className={css.nav}>
           <div className={css.brand}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -125,6 +164,20 @@ export default async function Root() {
         </section>
       )}
 
+      {/* ───────── المباراة القادمة ───────── */}
+      {L.next && L.next.kickoff && (
+        <section className={css.section}>
+          <div className={css.nextCard} data-reveal>
+            <span className={css.eyebrow}>المباراة الجاية</span>
+            <div className={css.nextTeams}>
+              <b>{L.next.home}</b><span className={css.vs}>VS</span><b>{L.next.away}</b>
+            </div>
+            <p className={css.nextMeta}>{dayLbl(L.next.kickoff)} — {hhmm(L.next.kickoff)}{L.next.venue ? ` — 📍 ${L.next.venue}` : ""}{L.next.group ? ` — المجموعة ${L.next.group}` : ""}</p>
+            <Countdown to={L.next.kickoff} className={css.cd} cellClass={css.cdCell} />
+          </div>
+        </section>
+      )}
+
       {/* ───────── الوحدات ───────── */}
       <section id="modules" className={css.section}>
         <div className={css.head} data-reveal>
@@ -143,6 +196,49 @@ export default async function Root() {
           ))}
         </div>
       </section>
+
+      {/* ───────── الخريطة ───────── */}
+      {L.cities.length > 0 && (
+        <section className={css.section}>
+          <div className={css.head} data-reveal>
+            <span className={css.eyebrow}>من الشرق للغرب</span>
+            <h2>أندية الدوري الممتاز <em>على خريطة ليبيا</em></h2>
+          </div>
+          <div data-reveal><LibyaMap cities={L.cities} /></div>
+        </section>
+      )}
+
+      {/* ───────── الترتيب والهدافون ───────── */}
+      {L.competition && (L.groups.some((g) => g.rows.length) || L.scorers.length > 0) && (
+        <section className={css.section}>
+          <div className={css.head} data-reveal>
+            <span className={css.eyebrow}>{L.competition.name}</span>
+            <h2>الترتيب <em>والهدّافين</em></h2>
+          </div>
+          <div className={css.tables}>
+            {L.groups.filter((g) => g.rows.length).map((g, gi) => (
+              <div key={g.group} className={css.tBox} data-reveal style={{ transitionDelay: `${gi * 120}ms` }}>
+                <h3>{g.group ? `المجموعة ${g.group}` : "الترتيب"}</h3>
+                <table>
+                  <thead><tr><th>#</th><th className={css.tl}>الفريق</th><th>لعب</th><th>الفارق</th><th>النقاط</th></tr></thead>
+                  <tbody>{g.rows.map((r, i) => (
+                    <tr key={r.name}><td><span className={i === 0 ? css.rk1 : css.rk}>{i + 1}</span></td><td className={css.tl}>{r.name}</td><td>{r.p}</td><td dir="ltr">{r.gd > 0 ? "+" : ""}{r.gd}</td><td className={css.pts}>{r.pts}</td></tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            ))}
+            {L.scorers.length > 0 && (
+              <div className={css.tBox} data-reveal style={{ transitionDelay: "240ms" }}>
+                <h3>⚽ الهدّافين</h3>
+                <ol className={css.scorers}>{L.scorers.map((x, i) => (
+                  <li key={x.name + i}><span className={i === 0 ? css.rk1 : css.rk}>{i + 1}</span><div><b>{x.name}</b><small>{x.club}</small></div><em>{x.goals}</em></li>
+                ))}</ol>
+              </div>
+            )}
+          </div>
+          <div className={css.ctas} style={{ animation: "none" }}><Link href={`/league/${L.competition.id}`} className={css.btnGhost}>الترتيب الكامل والنتائج ←</Link></div>
+        </section>
+      )}
 
       {/* ───────── الفيديو ───────── */}
       <section id="video" className={`${css.section} ${css.videoSec}`}>
