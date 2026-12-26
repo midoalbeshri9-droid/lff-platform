@@ -159,7 +159,7 @@ export default async function Root() {
       <section className={css.section}>
         <div className={css.head} data-reveal>
           <span className={css.eyebrow}>المسار</span>
-          <h2>من النادي… <em>لين الجمهور</em></h2>
+          <h2>من النادي… <em>إلى الجمهور</em></h2>
         </div>
         <ol className={css.flow}>
           {FLOW.map((f, i) => (
