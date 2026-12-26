@@ -94,7 +94,7 @@ export default async function Root() {
             <span className={css.l1}>منصّة اللجان</span>
             <span className={css.l2}>كورة ليبية… <em>بنظام واحد</em></span>
           </h1>
-          <p className={css.lead}>القيد، المسابقات، الحكام، العقوبات، والقرارات — كلها مترابطة وأونلاين، من الأندية لين لجان الاتحاد.</p>
+          <p className={css.lead}>القيد، المسابقات، الحكام، العقوبات، والقرارات — كلها مترابطة وأونلاين، من الأندية إلى لجان الاتحاد.</p>
           <div className={css.ctas}>
             <Link href="/login" className={css.btnGold}>الدخول للمنصّة</Link>
             <a href="#video" className={css.btnGhost}>▶ شوف كيف تخدم</a>
