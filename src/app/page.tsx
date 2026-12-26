@@ -11,7 +11,7 @@ import { landingData, type TickerItem } from "@/lib/landing";
 import css from "./landing.module.css";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: { absolute: "منصّة اللجان — الاتحاد الليبي لكرة القدم" } };
+export const metadata: Metadata = { title: { absolute: "منصّة الاتحاد الليبي لكرة القدم" } };
 
 async function stats() {
   try {
@@ -130,7 +130,7 @@ export default async function Root() {
           </div>
           <p className={css.kicker}>Libyan Football Federation</p>
           <h1 className={css.title}>
-            <span className={css.l1}>منصّة اللجان</span>
+            <span className={css.l1}>منصّة الاتحاد الليبي لكرة القدم</span>
             <span className={css.l2}>كورة ليبية… <em>بنظام واحد</em></span>
           </h1>
           <p className={css.lead}>القيد، المسابقات، الحكام، العقوبات، والقرارات — كلها مترابطة وأونلاين، من الأندية إلى لجان الاتحاد.</p>
@@ -280,7 +280,7 @@ export default async function Root() {
 
       <footer className={css.footer}>
         <div className={css.footFlag} aria-hidden><i /><i /><i /></div>
-        <p>© {new Date().getFullYear()} الاتحاد الليبي لكرة القدم — منصّة اللجان</p>
+        <p>© {new Date().getFullYear()} منصّة الاتحاد الليبي لكرة القدم</p>
       </footer>
     </div>
   );

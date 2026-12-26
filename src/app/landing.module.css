@@ -114,7 +114,7 @@
 
 .kicker { letter-spacing: 6px; text-transform: uppercase; color: var(--gold2); font-size: 13px; margin: 6px 0 4px; animation: fadeUp .8s 1s both; direction: ltr; }
 .title { margin: 0; line-height: 1.25; }
-.l1 { display: block; font-size: clamp(40px, 7vw, 86px); font-weight: 700; letter-spacing: -.5px;
+.l1 { display: block; text-wrap: balance; font-size: clamp(30px, 5.2vw, 68px); font-weight: 700; letter-spacing: -.5px;
   background: linear-gradient(180deg, #fff 30%, #d9d4c3); -webkit-background-clip: text; background-clip: text; color: transparent;
   text-shadow: 0 10px 40px rgba(0, 0, 0, .4);
   animation: fadeUp .9s 1.15s both; }
