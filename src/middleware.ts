@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { jwtVerify } from "jose";
 
-const PUBLIC = ["/api/backup", "/league", "/login", "/verify", "/activate", "/forgot", "/reset", "/confirm-email", "/_next", "/img", "/fonts", "/favicon.ico", "/api/health", "/api/cron/security-digest"];
+const PUBLIC = ["/api/backup", "/league", "/login", "/verify", "/activate", "/forgot", "/reset", "/confirm-email", "/_next", "/img", "/fonts", "/video", "/favicon.ico", "/api/health", "/api/cron/security-digest"];
 
 /** رؤوس الحماية لكل الصفحات (العامة والداخلية) */
 function secure(res: NextResponse, pathname: string) {
@@ -26,7 +26,7 @@ export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const headers = new Headers(req.headers);
   headers.set("x-path", pathname);
-  if (PUBLIC.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
+  if (pathname === "/" || PUBLIC.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
     return secure(NextResponse.next({ request: { headers } }), pathname);
   }
   const token = req.cookies.get("lff_session")?.value;
