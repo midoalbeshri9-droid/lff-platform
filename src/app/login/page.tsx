@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { login } from "./actions";
 import { Submit } from "@/components/Client";
 
@@ -9,20 +10,21 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <div className="login-page">
       <header className="lff-header">
         <div className="lff-container hdr-row">
-          <span className="brand">
+          <Link href="/" className="brand" title="الصفحة الرئيسية" style={{ textDecoration: "none", color: "inherit" }}>
             <img src="/img/logo-128.png" alt="شعار الاتحاد الليبي لكرة القدم" />
             <span>
               <span className="t1">الاتحاد الليبي لكرة القدم</span>
               <span className="t2">منظومة القيد والمسابقات والحكام</span>
             </span>
-          </span>
+          </Link>
+          <Link href="/" className="login-home">← الصفحة الرئيسية</Link>
         </div>
       </header>
       <div className="lff-flagbar" />
       <main className="login-main">
         <div className="login-card">
           <div className="logo">
-            <img src="/img/logo-256.png" alt="" />
+            <Link href="/" title="الصفحة الرئيسية"><img src="/img/logo-256.png" alt="الصفحة الرئيسية" /></Link>
             <h3>تسجيل الدخول</h3>
             <p className="sub">للجان الاتحاد والأندية والحكام والمراقبين</p>
           </div>

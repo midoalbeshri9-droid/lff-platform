@@ -542,3 +542,5 @@ table.t:has(> thead):not(.no-num) > tfoot > tr::before { content: ""; display: t
 .comp-m-foot { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding-top: 6px; border-top: 1px dashed #eee; font-size: .8rem; }
 .comp-m-go { margin-inline-start: auto; color: var(--lff-green); font-weight: 600; }
 .lg-t input[type="datetime-local"], .lg-t input[type="text"] { width: 100%; min-width: 150px; }
+.login-home { margin-inline-start: auto; color: #fff; border: 1px solid #ffffff55; border-radius: 8px; padding: 5px 12px; font-size: .85rem; text-decoration: none; white-space: nowrap; }
+.login-home:hover { background: #ffffff1a; }
