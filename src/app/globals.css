@@ -531,3 +531,14 @@ table.t:has(> thead):not(.no-num) > tfoot > tr::before { content: ""; display: t
 .pill { display: inline-flex; align-items: center; gap: .35rem; border: 1px solid var(--line, #d9dee5); border-radius: 999px; padding: .4rem .85rem; cursor: pointer; font-size: .9rem; background: #fff; }
 .pill input { margin: 0; }
 .pill.on { border-color: var(--lff-green); background: #e9f5ee; font-weight: 700; color: var(--lff-green); }
+
+/* صفحة المسابقة (اللجنة) بنفس شكل الصفحة العامة */
+.comp-tabs { background: #fff; border-radius: 12px 12px 0 0; padding: 0 8px; box-shadow: 0 1px 4px #0001; }
+.comp-tabs a { font-size: .95rem; }
+.stage-pills { margin-top: 4px; }
+.stage-pills a { font-weight: 600; }
+.lg-m.comp-m { display: block; text-decoration: none; color: inherit; border: 1px solid transparent; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.lg-m.comp-m:hover { border-color: var(--lff-green); box-shadow: 0 4px 14px #0002; transform: translateY(-1px); }
+.comp-m-foot { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding-top: 6px; border-top: 1px dashed #eee; font-size: .8rem; }
+.comp-m-go { margin-inline-start: auto; color: var(--lff-green); font-weight: 600; }
+.lg-t input[type="datetime-local"], .lg-t input[type="text"] { width: 100%; min-width: 150px; }

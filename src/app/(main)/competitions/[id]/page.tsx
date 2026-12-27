@@ -87,8 +87,8 @@ export default async function Competition({ params, searchParams }: { params: Pr
           ))}
         </details>
       )}
-      <div className="tabs">{tabs.map(([k, l]) => <Link key={k} href={`?tab=${k}`} className={`tab ${tab === k ? "active" : ""}`}>{l}</Link>)}</div>
-      {tab === "fixtures" && <Fixtures id={id} manage={manage} teams={teams} stages={stages} stage={stage} />}
+      <nav className="lg-tabs comp-tabs">{tabs.map(([k, l]) => <Link key={k} href={`?tab=${k}`} className={tab === k ? "on" : ""}>{l}</Link>)}</nav>
+      {tab === "fixtures" && <Fixtures id={id} manage={manage} teams={teams} stages={stages} stage={stage} round={sp.round} edit={sp.edit === "1"} />}
       {tab === "table" && <Table id={id} stages={stages} stage={stage} />}
       {tab === "stages" && <Stages id={id} manage={manage} stages={stages} stage={stage} teams={teams} />}
       {tab === "decisions" && <Decisions id={id} stages={stages} stage={stage} manage={manage} />}
@@ -106,10 +106,10 @@ export default async function Competition({ params, searchParams }: { params: Pr
 function StageTabs({ stages, stage, tab, only }: { stages: Stage[]; stage: Stage; tab: string; only?: (s: Stage) => boolean }) {
   const list = only ? stages.filter(only) : stages;
   if (list.length < 2) return null;
-  return <div className="tabs sub">{list.map((x) => <Link key={x.id} href={`?tab=${tab}&stage=${x.id}`} className={`tab ${x.id === stage.id ? "active" : ""}`}>{x.seq}. {x.name}</Link>)}</div>;
+  return <div className="lg-rounds stage-pills">{list.map((x) => <Link key={x.id} href={`?tab=${tab}&stage=${x.id}`} className={x.id === stage.id ? "on" : ""}>{x.seq}. {x.name}</Link>)}</div>;
 }
 
-async function Fixtures({ id, manage, teams, stages, stage }: { id: number; manage: boolean; teams: { club: { id: number; name: string } }[]; stages: Stage[]; stage: Stage }) {
+async function Fixtures({ id, manage, teams, stages, stage, round, edit }: { id: number; manage: boolean; teams: { club: { id: number; name: string } }[]; stages: Stage[]; stage: Stage; round?: string; edit?: boolean }) {
   const h = alias(clubs, "h"), a = alias(clubs, "a");
   const ms = await db.select({ m: matches, home: h.name, away: a.name }).from(matches).innerJoin(h, eq(h.id, matches.homeClubId)).innerJoin(a, eq(a.id, matches.awayClubId))
     .where(and(eq(matches.competitionId, id), eq(matches.stageId, stage.id))).orderBy(asc(matches.round), asc(matches.tieNo), asc(matches.leg), asc(matches.kickoff), asc(matches.id));
@@ -117,6 +117,11 @@ async function Fixtures({ id, manage, teams, stages, stage }: { id: number; mana
   const ko = stage.format === "KNOCKOUT" ? await knockoutRounds(stage.id) : [];
   const sts = await allStadiums();
   const roundTitle = (r: number) => (stage.format === "KNOCKOUT" ? ko.find((x) => x.round === r)?.name ?? `الدور ${r}` : `الجولة ${r}`);
+  // الجولة المعروضة: المطلوبة، وإلا أقرب جولة فيها مباراة لم تُلعب، وإلا آخر جولة
+  const cur = round && rounds.includes(Number(round)) ? Number(round) : (ms.find((x) => x.m.status === "SCHEDULED" || x.m.status === "POSTPONED")?.m.round ?? rounds[rounds.length - 1]);
+  const list = ms.filter((x) => x.m.round === cur);
+  const groupsIn = [...new Set(list.map((x) => x.m.groupName ?? ""))];
+  const qs = (extra: string) => `?tab=fixtures&stage=${stage.id}${extra}`;
   return (
     <>
       <StageTabs stages={stages} stage={stage} tab="fixtures" />
@@ -152,27 +157,51 @@ async function Fixtures({ id, manage, teams, stages, stage }: { id: number; mana
       )}
       <datalist id="stadiums-list">{sts.filter((x) => x.status !== "CLOSED").map((x) => <option key={x.id} value={x.name}>{x.city ?? ""}</option>)}</datalist>
       {ms.length === 0 ? <div className="card"><Empty>لم يُنشأ جدول هذه المرحلة بعد{stage.format !== "LEAGUE" && " — جهّز الفرق والمجموعات من تبويب «المراحل»"}</Empty></div> : (
-        <form action={bulkSchedule}>
-          <input type="hidden" name="competitionId" value={id} />
-          {rounds.map((r) => (
-            <div key={r} className="card table-wrap">
-              <h3>{roundTitle(r)}</h3>
-              <table className="t"><tbody>{ms.filter((x) => x.m.round === r).map(({ m, home, away }) => (
-                <tr key={m.id}>
-                  <td style={{ width: "32%" }}><strong>{home}</strong> × <strong>{away}</strong>
-                    {m.groupName && <span className="b b-gray" style={{ marginInlineStart: 6 }}>المجموعة {m.groupName}</span>}
-                    {m.tieNo != null && <span className="b b-gray" style={{ marginInlineStart: 6 }}>مواجهة {m.tieNo}{m.leg === 2 ? " — إياب" : m.leg === 1 && ms.some((x) => x.m.tieNo === m.tieNo && x.m.round === r && x.m.leg === 2) ? " — ذهاب" : ""}</span>}</td>
-                  <td>{manage && m.reportStatus === "NONE" ? <><input type="hidden" name="mid" value={m.id} /><input type="datetime-local" name={`k_${m.id}`} defaultValue={toLocalInput(m.kickoff)} /></> : fmtDateTime(m.kickoff)}</td>
-                  <td>{manage && m.reportStatus === "NONE" ? <input type="text" list="stadiums-list" name={`v_${m.id}`} defaultValue={m.venue ?? ""} placeholder="الملعب" /> : m.venue}</td>
-                  <td className="num"><strong>{m.homeScore != null ? `${m.homeScore} - ${m.awayScore}` : "—"}</strong>{m.homePens != null && <div className="muted" style={{ fontSize: ".75rem" }}>ترجيح {m.homePens} - {m.awayPens}</div>}</td>
-                  <td><Badge v={MATCH_STATUS[m.status]} /> {m.reportStatus !== "NONE" && <Badge v={REPORT_STATUS[m.reportStatus]} />}</td>
-                  <td><Link className="btn btn-sm btn-light" href={`/matches/${m.id}`}>التفاصيل</Link></td>
-                </tr>
-              ))}</tbody></table>
-            </div>
+        <>
+          <div className="lg-rounds">{rounds.map((r) => <Link key={r} href={qs(`&round=${r}${edit ? "&edit=1" : ""}`)} className={r === cur ? "on" : ""}>{roundTitle(r)}</Link>)}</div>
+          <div className="row" style={{ justifyContent: "space-between", margin: "4px 0 10px" }}>
+            <h2 className="lg-h2" style={{ margin: 0 }}>{roundTitle(cur)} <small className="muted" style={{ fontWeight: 400, fontSize: ".85rem" }}>— {list.length} مباراة، اعتُمد منها {list.filter((x) => x.m.status === "PLAYED" || x.m.status === "FORFEIT").length}</small></h2>
+            {manage && (edit
+              ? <Link className="btn btn-sm btn-light" href={qs(`&round=${cur}`)}>✓ إنهاء التعديل</Link>
+              : <Link className="btn btn-sm btn-light" href={qs(`&round=${cur}&edit=1`)}>✏️ تعديل المواعيد والملاعب</Link>)}
+          </div>
+          {manage && edit ? (
+            <form action={bulkSchedule}>
+              <input type="hidden" name="competitionId" value={id} />
+              <div className="lg-box"><div className="lg-scroll"><table className="lg-t">
+                <thead><tr><th className="tm">المباراة</th><th>الموعد</th><th>الملعب</th><th>الحالة</th></tr></thead>
+                <tbody>{list.map(({ m, home, away }) => (
+                  <tr key={m.id}>
+                    <td className="tm">{home} × {away}{m.groupName && <span className="b b-gray" style={{ marginInlineStart: 6 }}>{m.groupName}</span>}</td>
+                    <td>{m.reportStatus === "NONE" ? <><input type="hidden" name="mid" value={m.id} /><input type="datetime-local" name={`k_${m.id}`} defaultValue={toLocalInput(m.kickoff)} /></> : fmtDateTime(m.kickoff)}</td>
+                    <td>{m.reportStatus === "NONE" ? <input type="text" list="stadiums-list" name={`v_${m.id}`} defaultValue={m.venue ?? ""} placeholder="الملعب" /> : m.venue}</td>
+                    <td><Badge v={MATCH_STATUS[m.status]} /></td>
+                  </tr>))}</tbody>
+              </table></div>
+                <p className="muted" style={{ fontSize: ".8rem", margin: "8px 0 0" }}>المباريات التي بدأ تقريرها لا تُعدَّل من هنا — افتح صفحة المباراة.</p>
+                <div className="mt"><Submit>💾 حفظ المواعيد والملاعب</Submit></div>
+              </div>
+            </form>
+          ) : groupsIn.map((g) => (
+            <section key={g}>
+              {groupsIn.length > 1 && <h3 className="lg-h3" style={{ margin: "10px 0 8px" }}>{g ? `المجموعة ${g}` : "مباريات أخرى"}</h3>}
+              <div className="lg-matches">{list.filter((x) => (x.m.groupName ?? "") === g).map(({ m, home, away }) => {
+                const played = m.status === "PLAYED" || m.status === "FORFEIT";
+                return (
+                  <Link key={m.id} href={`/matches/${m.id}`} className="lg-m comp-m">
+                    <div className="lg-m-meta">{fmtDateTime(m.kickoff)}{m.venue ? ` — ${m.venue}` : ""}{m.tieNo != null ? ` — مواجهة ${m.tieNo}${m.leg === 2 ? " (إياب)" : ""}` : ""}</div>
+                    <div className="lg-m-row">
+                      <span className="t h">{home}</span>
+                      <span className={`s ${played ? "" : "pending"}`}>{played ? <span dir="ltr">{m.awayScore} - {m.homeScore}</span> : m.status === "POSTPONED" ? "مؤجلة" : m.status === "CANCELLED" ? "ملغاة" : "—"}</span>
+                      <span className="t a">{away}</span>
+                    </div>
+                    {m.homePens != null && <div className="lg-m-note">ركلات الترجيح: <span dir="ltr">{m.awayPens} - {m.homePens}</span></div>}
+                    <div className="comp-m-foot"><Badge v={MATCH_STATUS[m.status]} />{m.reportStatus !== "NONE" && <Badge v={REPORT_STATUS[m.reportStatus]} />}<span className="comp-m-go">التفاصيل ←</span></div>
+                  </Link>);
+              })}</div>
+            </section>
           ))}
-          {manage && <div className="card"><Submit>💾 حفظ المواعيد والملاعب</Submit></div>}
-        </form>
+        </>
       )}
     </>
   );
@@ -201,16 +230,20 @@ async function StageTable({ id, stage }: { id: number; stage: Stage }) {
         {(stage.pointsWin != null || stage.pointsDraw != null) && <span className="muted">نقاط المرحلة: الفوز {stage.pointsWin ?? "—"} — التعادل {stage.pointsDraw ?? "—"}</span>}
       </div>
       {rows.length === 0 && <div className="card"><Empty>لا فرق في هذه المرحلة بعد</Empty></div>}
-      {groups.map((g) => (
-        <div key={g} className="card table-wrap">
-          {g && <h3>المجموعة {g}</h3>}
-          <table className="t no-num"><thead><tr><th>#</th><th>الفريق</th><th className="num">لعب</th><th className="num">فاز</th><th className="num">تعادل</th><th className="num">خسر</th><th className="num">له</th><th className="num">عليه</th><th className="num">الفارق</th>{anyCarry && <th className="num">مرحّل</th>}<th className="num">النقاط</th><th className="num">مخصوم</th></tr></thead>
+      <div className={groups.length > 1 ? "lg-two" : ""}>{groups.map((g) => (
+        <div key={g} className="lg-box">
+          {g && <h3 className="lg-h3">المجموعة {g}</h3>}
+          <div className="lg-scroll"><table className="lg-t">
+            <thead><tr><th>#</th><th className="tm">الفريق</th><th>لعب</th><th>فاز</th><th>تعادل</th><th>خسر</th><th>له</th><th>عليه</th><th>الفارق</th>{anyCarry && <th>مرحّل</th>}<th>النقاط</th></tr></thead>
             <tbody>{rows.filter((r) => (r.group ?? "") === g).map((r, i) => (
-              <tr key={r.clubId} className={i < q ? "ok-row" : ""} style={bestIds.has(r.clubId) ? { outline: "2px dashed var(--lff-gold, #c9a227)" } : undefined}><td>{i + 1}</td><td><strong>{r.name}</strong>{r.playoff && <span className="b b-amber" style={{ marginInlineStart: 6 }} title="تساوٍ تام وفق م24 — تُجرى مباراة فاصلة">مباراة فاصلة</span>}</td><td className="num">{r.p}</td><td className="num">{r.w}</td><td className="num">{r.d}</td><td className="num">{r.l}</td>
-                <td className="num">{r.gf}</td><td className="num">{r.ga}</td><td className="num">{r.gd > 0 ? "+" : ""}{r.gd}</td>{anyCarry && <td className="num">{r.carried || ""}</td>}<td className="num"><strong>{r.pts}</strong></td><td className="num">{r.deducted ? <span className="danger-text">−{r.deducted}</span> : ""}</td></tr>
-            ))}</tbody></table>
-        </div>
-      ))}
+              <tr key={r.clubId} className={i < q ? "q" : ""} style={bestIds.has(r.clubId) ? { outline: "2px dashed var(--lff-gold, #c9a227)" } : undefined}>
+                <td>{i + 1}</td>
+                <td className="tm">{r.name}{r.deducted ? <small className="ded"> (−{r.deducted})</small> : null}{r.playoff && <span className="b b-amber" style={{ marginInlineStart: 6 }} title="تساوٍ تام وفق م24 — تُجرى مباراة فاصلة">فاصلة</span>}</td>
+                <td>{r.p}</td><td>{r.w}</td><td>{r.d}</td><td>{r.l}</td><td>{r.gf}</td><td>{r.ga}</td><td dir="ltr">{r.gd > 0 ? "+" : ""}{r.gd}</td>{anyCarry && <td>{r.carried || ""}</td>}<td className="pts">{r.pts}</td>
+              </tr>))}</tbody>
+          </table></div>
+        </div>))}</div>
+      {rows.some((r) => r.deducted) && <p className="muted" style={{ fontSize: ".8rem" }}>(−ن) نقاط مخصومة بقرار.</p>}
     </>
   );
 }
@@ -310,7 +343,15 @@ async function Stages({ id, manage, stages, stage, teams }: { id: number; manage
       <div className="grid g2">
         <div className="card table-wrap">
           <h3>فرق «{stage.name}» ({st.length})</h3>
-          {st.length === 0 ? <Empty>{stage.seq > 1 ? "تُضاف الفرق تلقائيًا عند تأهيلها من المرحلة السابقة، أو أضفها يدويًا" : "أضف الفرق من تبويب «الفرق»"}</Empty> : (
+          {st.length === 0 ? <Empty>{stage.seq > 1 ? "تُضاف الفرق تلقائيًا عند تأهيلها من المرحلة السابقة، أو أضفها يدويًا" : "أضف الفرق من تبويب «الفرق»"}</Empty> : stage.format === "GROUPS" && (scheduled || !manage) ? (
+            <div className="lg-two">{[...new Set(st.map((x) => x.t.groupName ?? ""))].map((g) => (
+              <div key={g} className="lg-box" style={{ marginBottom: 0 }}>
+                <h3 className="lg-h3">{g ? `المجموعة ${g}` : "بدون مجموعة"} <small className="muted">({st.filter((x) => (x.t.groupName ?? "") === g).length})</small></h3>
+                <ol style={{ margin: 0, paddingInlineStart: 22, lineHeight: 2 }}>{st.filter((x) => (x.t.groupName ?? "") === g).map(({ t, name, region }) => (
+                  <li key={t.clubId}><strong>{name}</strong>{region && <span className="muted" style={{ fontSize: ".8rem", marginInlineStart: 6 }}>{region}</span>}</li>
+                ))}</ol>
+              </div>))}</div>
+          ) : (
             <form action={stageSaveGroups}>
               <input type="hidden" name="stageId" value={stage.id} />
               <table className="t"><tbody>{st.map(({ t, name, region }) => (
