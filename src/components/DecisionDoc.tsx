@@ -125,7 +125,7 @@ const CSS = `
 .dz-keep { break-inside: avoid; page-break-inside: avoid; }
 .dz-next { break-after: avoid; page-break-after: avoid; }
 .dz .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
-.dz-sign { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 18px; min-height: 55mm; }
+.dz-sign { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: flex-end; margin-top: 18px; min-height: 55mm; }
 .dz-sign .who { font-weight: 800; font-size: 14pt; text-align: center; align-self: flex-start; line-height: 2; }
 .dz-sign .when { font-weight: 800; font-size: 11pt; text-decoration: underline; }
 .dz-draft { position: absolute; top: 40%; left: 0; right: 0; text-align: center; font-size: 90pt; color: rgba(200,0,0,.08); transform: rotate(-30deg); pointer-events: none; font-weight: 800; }
