@@ -3,6 +3,7 @@ import { and, eq, ne, or, inArray } from "drizzle-orm";
 import { minBirthYear } from "@/lib/eligibility";
 import { db } from "@/db";
 import { competitions, competitionTeams, matches, matchEvents, assignments, matchRequests, competitionSquads, matchSquads, registrations, clubs, competitionStages, stageTeams, settings, staff, matchReportForms, players, seasons } from "@/db/schema";
+import { STAFF_ROLE } from "@/lib/labels";
 import { addCharge } from "@/lib/finance";
 import { resolveStadium, stadiumBlock, blockWithHint } from "@/lib/stadiums";
 import { guard, inScopeClub, inScopeComp, inScopeMatch, inScopeStage, scopeOf } from "@/lib/scope";
@@ -466,7 +467,8 @@ export async function addEvent(f: FormData) {
     let clubId = int(f, "clubId")!;
     const type = str(f, "type") as "GOAL" | "SUB_IN";
     // بطاقة لمرافق (جهاز فني أو إداري): من الجهاز المسجّل أو بالاسم
-    const staffId = int(f, "staffId"), staffName = str(f, "staffName"), staffRole = str(f, "staffRole");
+    let staffId = int(f, "staffId");
+    const staffName = str(f, "staffName"), staffRole = str(f, "staffRole");
     if (staffId || staffName) {
       if (!["YELLOW", "SECOND_YELLOW", "RED"].includes(type)) throw new UserError("أحداث المرافقين: بطاقات الإنذار والطرد فقط");
       if (int(f, "playerId")) throw new UserError("اختر اللاعب أو المرافق، لا الاثنين");
@@ -476,6 +478,23 @@ export async function addEvent(f: FormData) {
         clubId = st.c;
       }
       if (clubId !== m.homeClubId && clubId !== m.awayClubId) throw new UserError("المرافق ليس من فريقي المباراة");
+      // مرافق بالاسم: يُربط بالموجود في جهاز النادي إن تطابق الاسم، وإلا يُضاف إلى جهاز النادي ليظهر في القائمة لاحقًا
+      if (!staffId && staffName) {
+        const [c0] = await db.select({ s: competitions.seasonId }).from(competitions).where(eq(competitions.id, m.competitionId));
+        const norm = (x: string) => x.replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/\s+/g, " ").trim();
+        const list = await db.select({ id: staff.id, n: staff.fullName }).from(staff).where(and(eq(staff.clubId, clubId), eq(staff.seasonId, c0.s)));
+        const hit = list.find((x) => norm(x.n) === norm(staffName));
+        if (hit) staffId = hit.id;
+        else {
+          const label = norm(staffRole ?? "");
+          const role = (Object.entries(STAFF_ROLE).find(([, v]) => norm(v) === label)?.[0]
+            ?? ({ "مدير فني": "COACH", "المدير الفني": "COACH", "مدرب مساعد": "ASSISTANT_COACH", "مساعد مدرب": "ASSISTANT_COACH", "مدير الكره": "TEAM_MANAGER", "اداري": "ADMIN", "علاج طبيعي": "PHYSIO", "معد بدني": "FITNESS_COACH", "مشرف معدات": "KIT_MANAGER", "محلل اداء": "OTHER" } as Record<string, string>)[label]
+            ?? "OTHER") as typeof staff.$inferInsert.role;
+          const [n] = await db.insert(staff).values({ clubId, seasonId: c0.s, fullName: staffName.replace(/\s+/g, " ").trim(), role, status: "APPROVED" }).returning({ id: staff.id });
+          staffId = n.id;
+          await audit(u, "إضافة مرافق إلى جهاز النادي من أحداث مباراة", "Staff", n.id, { name: staffName, role: staffRole, matchId });
+        }
+      }
       await db.insert(matchEvents).values({ matchId, clubId, staffId, staffName: staffId ? null : staffName, staffRole, type, minute: int(f, "minute"), note: str(f, "note") });
       await audit(u, "إضافة بطاقة مرافق", "Match", matchId);
       return "تمت الإضافة";
