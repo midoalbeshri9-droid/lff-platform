@@ -118,19 +118,11 @@ async function Report({ m, u, name }: { m: typeof matches.$inferSelect; u: Await
               <Field label="الدقيقة"><input type="number" name="minute" min={0} max={130} /></Field>
               <TeamPlayerPicker
                 teams={[m.homeClubId, m.awayClubId].map((cid) => ({ id: cid, name: name(cid), note: noSquad.includes(cid) ? "كل المقيدين (لم تُدخل القائمة)" : undefined }))}
-                players={[...squad.map((x) => ({ id: x.s.playerId, name: x.name, card: x.card, shirt: x.s.shirtNumber, clubId: x.s.clubId })), ...regd.map((r) => ({ id: r.id, name: r.name, card: r.card, shirt: r.shirt, clubId: r.clubId }))]} />
+                players={[...squad.map((x) => ({ id: x.s.playerId, name: x.name, card: x.card, shirt: x.s.shirtNumber, clubId: x.s.clubId })), ...regd.map((r) => ({ id: r.id, name: r.name, card: r.card, shirt: r.shirt, clubId: r.clubId }))]}
+                staff={clubStaff.map((x) => ({ id: x.id, name: x.name, role: STAFF_ROLE[x.role] ?? x.role, clubId: x.clubId }))}
+                staffRoles={[...Object.values(STAFF_ROLE), "مدير فني", "مدير الكرة"]} />
               <Field label="سبب البطاقة / ملاحظة"><input type="text" name="note" list="card-reasons" /></Field>
               <datalist id="card-reasons">{CARD_REASONS.map((x) => <option key={x} value={x} />)}</datalist>
-              <fieldset className="full box" style={{ padding: ".3rem .6rem" }}><legend style={{ fontSize: ".82rem" }}>بطاقة لمرافق (جهاز فني أو إداري) بدل اللاعب</legend>
-                <div className="form f3">
-                  <Field label="من الجهاز المسجّل"><select name="staffId"><option value="">—</option>
-                    {[m.homeClubId, m.awayClubId].map((cid) => <optgroup key={cid} label={name(cid)}>{clubStaff.filter((x) => x.clubId === cid).map((x) => <option key={x.id} value={x.id}>{x.name} — {STAFF_ROLE[x.role]}</option>)}</optgroup>)}
-                  </select></Field>
-                  <Field label="أو الاسم يدويًا" hint="مع اختيار «الفريق»"><input type="text" name="staffName" /></Field>
-                  <Field label="الصفة"><input type="text" name="staffRole" list="staff-roles" placeholder="مدير فني، إداري..." /></Field>
-                  <datalist id="staff-roles">{[...Object.values(STAFF_ROLE), "مدير فني", "مدير الكرة"].map((x) => <option key={x} value={x} />)}</datalist>
-                </div>
-              </fieldset>
               <div style={{ alignSelf: "end" }}><Submit className="btn btn-light">+ إضافة</Submit></div>
             </form>
           )}
