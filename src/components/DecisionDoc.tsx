@@ -22,7 +22,7 @@ export async function DecisionDoc({ d, publicView }: { d: typeof roundDecisions.
   const dateTxt = d.issueDate ? d.issueDate.replace(/-/g, "/") : "....../....../......";
   let art = 1;
   const cards = [c.players.length > 0, c.staff.length > 0];
-  const SECTIONS: [string, string[]][] = [["عقوبات اللاعبين", c.playerSanctions], ["عقوبات المرافقين", c.staffSanctions], ["عقوبات الأندية", c.clubSanctions], ["عقوبات الجمهور", c.fanSanctions]]];
+  const SECTIONS: [string, string[]][] = [["عقوبات اللاعبين", c.playerSanctions], ["عقوبات المرافقين", c.staffSanctions], ["عقوبات الأندية", c.clubSanctions], ["عقوبات الجمهور", c.fanSanctions]];
   // بنود الاحتجاجات تُدرج قبل «وعلى ما أقرته لجنة…» (آخر بند عادةً)
   const pre = c.preamble.filter((x) => x.trim());
   const pRefs = c.protestRefs ?? [];
