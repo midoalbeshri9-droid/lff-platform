@@ -22,7 +22,7 @@ export async function DecisionDoc({ d, publicView }: { d: typeof roundDecisions.
   const dateTxt = d.issueDate ? d.issueDate.replace(/-/g, "/") : "....../....../......";
   let art = 1;
   const cards = [c.players.length > 0, c.staff.length > 0];
-  const SECTIONS: [string, string[]][] = [["عقوبات اللاعبين", c.playerSanctions], ["عقوبات المرافقين", c.staffSanctions], ["عقوبات الأندية", c.clubSanctions], ["عقوبات الجمهور", c.fanSanctions], ["الاحتجاجات", c.protests ?? []]];
+  const SECTIONS: [string, string[]][] = [["عقوبات اللاعبين", c.playerSanctions], ["عقوبات المرافقين", c.staffSanctions], ["عقوبات الأندية", c.clubSanctions], ["عقوبات الجمهور", c.fanSanctions]]];
   // بنود الاحتجاجات تُدرج قبل «وعلى ما أقرته لجنة…» (آخر بند عادةً)
   const pre = c.preamble.filter((x) => x.trim());
   const pRefs = c.protestRefs ?? [];
@@ -79,12 +79,19 @@ export async function DecisionDoc({ d, publicView }: { d: typeof roundDecisions.
 
             {SECTIONS.filter(([, l]) => l.length > 0).map(([title, l]) => (
               <div key={title}>
-                <div className="dz-keep dz-next">{ART(art++)}<div className="dz-sub">{title === "الاحتجاجات" ? <u>{title}</u> : <>({title}) ✍</>}</div></div>
+                <div className="dz-keep dz-next">{ART(art++)}<div className="dz-sub">({title}) ✍</div></div>
                 {l.map((x, i) => <p key={i} className="dz-p dz-keep"><b>{i + 1}-</b> {publicView ? x.replace(/\s*رقم البطاقة الرياضية \([^)]*\)/g, "") : x}</p>)}
               </div>
             ))}
 
             {c.extra.map((e, i) => <div key={i} className="dz-keep">{ART(art++)}{e.title && <div className="dz-sub">({e.title})</div>}<p className="dz-p" style={{ whiteSpace: "pre-wrap" }}>{e.body}</p></div>)}
+
+            {(c.protests ?? []).length > 0 && (
+              <div>
+                <div className="dz-keep dz-next">{ART(art++)}<div className="dz-sub"><u>الاحتجاجات</u></div></div>
+                {(c.protests ?? []).map((x, i) => <p key={i} className="dz-p dz-keep"><b>{i + 1}-</b> {x}</p>)}
+              </div>
+            )}
 
             <div className="dz-keep">
               {ART(art++)}
