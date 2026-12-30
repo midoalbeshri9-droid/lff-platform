@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { stageTeams, competitions, competitionStages, matches, matchSquads, clubs, matchEvents, players, staff, sanctions, suspensions, seasons, ageCategories, roundDecisions, settings, type DecisionContent, type DecisionRow } from "@/db/schema";
+import { stageTeams, competitions, competitionStages, matches, matchSquads, clubs, matchEvents, players, staff, sanctions, suspensions, seasons, ageCategories, roundDecisions, settings, matchProtests, type DecisionContent, type DecisionRow } from "@/db/schema";
 import { koRoundName } from "./competitionPure";
 import { STAFF_ROLE } from "./labels";
 import { dinarsWords } from "./tafqeet";
@@ -65,6 +65,38 @@ const resultText = (m: typeof matches.$inferSelect, name: Map<number, string>) =
   if (m.status === "FORFEIT") return `فوز اعتباري لفريق ${name.get(win!) ?? ""}`;
   return win ? `لصالح فريق ${name.get(win)}${pens}` : "التعادل بين الفريقين";
 };
+
+/** «كما انتهت عليه (2-1) لصالح فريق التحدي» — الفائز أولًا */
+function finalText(m: typeof matches.$inferSelect, name: Map<number, string>) {
+  if (m.homeScore == null || m.awayScore == null) return "";
+  const hi = Math.max(m.homeScore, m.awayScore), lo = Math.min(m.homeScore, m.awayScore);
+  return `كما انتهت عليه (${hi}-${lo}) ${resultText(m, name)}`;
+}
+
+export const PROTEST_RULING: Record<string, string> = {
+  PENDING: "قيد الدراسة", REJECTED_FORM: "يرفض شكلًا", REJECTED_MERIT: "يقبل شكلًا ويرفض موضوعًا", ACCEPTED: "يقبل شكلًا وموضوعًا",
+};
+
+/** بنود «بعد الاطلاع» ومادة «الاحتجاجات» من احتجاجات مباريات القرار (المحسومة فقط) */
+export async function protestParts(ms: (typeof matches.$inferSelect)[], name: Map<number, string>) {
+  const ids = ms.map((m) => m.id);
+  const rows = ids.length ? await db.select().from(matchProtests).where(and(inArray(matchProtests.matchId, ids), ne(matchProtests.ruling, "PENDING"))).orderBy(asc(matchProtests.id)) : [];
+  const refs: string[] = [], items: string[] = [];
+  for (const p of rows) {
+    const m = ms.find((x) => x.id === p.matchId)!;
+    const club = name.get(p.clubId) ?? "", opp = name.get(m.homeClubId === p.clubId ? m.awayClubId : m.homeClubId) ?? "";
+    refs.push(`وعلى الاحتجاج المقدم من نادي (${club}) في مباراته أمام نادي (${opp}).`, ...(p.refs ?? []).map((x) => x.trim()).filter(Boolean));
+    if (p.rulingText?.trim()) { items.push(p.rulingText.trim()); continue; }
+    const head = `الاحتجاج المقدم من نادي ${club} في مباراته أمام نادي ${opp}`;
+    const fin = finalText(m, name);
+    items.push(
+      p.ruling === "REJECTED_FORM" ? `يرفض ${head} شكلًا${fin ? `، وتعتمد نتيجة المباراة ${fin}` : ""}.`
+      : p.ruling === "REJECTED_MERIT" ? `يقبل ${head} شكلًا، ويرفض في الموضوع${fin ? ` وتعتمد نتيجة المباراة ${fin}` : ""}.`
+      : `يقبل ${head} شكلًا وموضوعًا.`,
+    );
+  }
+  return { protestRefs: refs, protests: items };
+}
 
 /** المحتوى المولَّد من بيانات المنظومة للجولة */
 async function generate(x: Ctx): Promise<Omit<DecisionContent, "preamble" | "extra" | "closing" | "signerName" | "signerTitle" | "banArticle">> {
@@ -145,6 +177,7 @@ async function generate(x: Ctx): Promise<Omit<DecisionContent, "preamble" | "ext
     staffIntro: `تعتمد بطاقات الإنذار للمرافقين الواردة في تقارير الحكام والمراقبين لمباريات (${scope}) ضمن مسابقة ${comp} للموسم الرياضي ${sYear}م على المرافقين المذكورين أدناه وعددهم (${staff_.length}): -`,
     staff: staff_,
     playerSanctions, staffSanctions, clubSanctions, fanSanctions,
+    ...(await protestParts(ms, name)),
   };
 }
 

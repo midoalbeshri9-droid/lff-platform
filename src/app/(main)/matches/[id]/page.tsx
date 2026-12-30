@@ -9,7 +9,9 @@ import { scopeOf, clubIn, compIn, officialIn, regIn, guardPage, inScopeClub, inS
 import { requireUser, getCurrentUser } from "@/lib/auth";
 import { clubEligibility } from "@/lib/eligibility";
 import { MATCH_STATUS, REPORT_STATUS, EVENT_TYPE, ASSIGN_ROLE, ASSIGN_STATUS, SANCTION_TYPE, SANCTION_STATUS, OBSERVER_ROLES, STAFF_ROLE, CARD_REASONS } from "@/lib/labels";
-import { sanctions } from "@/db/schema";
+import { sanctions, matchProtests } from "@/db/schema";
+import { saveProtest, deleteProtest } from "../protests";
+import { PROTEST_RULING } from "@/lib/decisions";
 import { matchNotices } from "@/lib/sanctions";
 import { fmtDateTime, toLocalInput, dayOf } from "@/lib/util";
 import { PageHead, Flash, Badge, Empty, Field, Options, type SP } from "@/components/ui";
@@ -77,6 +79,7 @@ export default async function MatchPage({ params, searchParams }: { params: Prom
       {tab === "lineups" && <Lineups m={m} c={c} canEdit={u.can("comp.lineups") && m.reportStatus !== "APPROVED"} clubsList={[home, away]} />}
       {tab === "officials" && <Officials id={id} canObserver={u.can("comp.observers") && m.reportStatus !== "APPROVED"} canAssign={u.can("ref.assign")} canEvals={u.canAny("ref.evals", "comp.view")} canReport={canSeeReports(u)} canSanction={u.can("comp.sanctions")} canAdopt={u.can("comp.reports")} showObs={u.can("comp.observers")} />}
       {tab === "report" && <MatchSanctions id={id} />}
+      {tab === "report" && u.canAny("comp.view", "comp.reports") && <MatchProtests m={m} name={name} can={u.can("comp.reports")} />}
       {tab === "info" && <Info m={m} home={home} away={away} canEdit={u.can("comp.manage")} />}
       {tab === "info" && <datalist id="stadiums-list">{(await allStadiums()).filter((x) => x.status !== "CLOSED").map((x) => <option key={x.id} value={x.name}>{x.city ?? ""}</option>)}</datalist>}
     </>
@@ -180,6 +183,44 @@ async function Lineups({ m, c, canEdit, clubsList }: { m: typeof matches.$inferS
         </details>
       ))}
     </>
+  );
+}
+
+/** احتجاجات الأندية على المباراة — تُدرج تلقائيًا في قرار الجولة عند حسمها */
+async function MatchProtests({ m, name, can }: { m: typeof matches.$inferSelect; name: (id: number) => string; can: boolean }) {
+  const rows = await db.select().from(matchProtests).where(eq(matchProtests.matchId, m.id)).orderBy(asc(matchProtests.id));
+  if (!rows.length && !can) return null;
+  const Form = ({ p }: { p?: typeof matchProtests.$inferSelect }) => (
+    <form action={saveProtest} className="form f3">
+      <input type="hidden" name="matchId" value={m.id} />
+      {p && <input type="hidden" name="id" value={p.id} />}
+      <Field label="النادي المحتج"><select name="clubId" defaultValue={p?.clubId ?? m.homeClubId}>{[m.homeClubId, m.awayClubId].map((c) => <option key={c} value={c}>{name(c)}</option>)}</select></Field>
+      <Field label="تاريخ تقديم الاحتجاج"><input type="date" name="filedOn" defaultValue={p?.filedOn ?? ""} /></Field>
+      <Field label="الحكم في الاحتجاج"><select name="ruling" defaultValue={p?.ruling ?? "PENDING"}>{Object.entries(PROTEST_RULING).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+      <Field label="موضوع الاحتجاج (للمتابعة)" full><input type="text" name="subject" defaultValue={p?.subject ?? ""} placeholder="مثال: مشاركة لاعب غير مؤهل" /></Field>
+      <Field label="بنود «بعد الاطلاع» الإضافية — كل سطر بند" full hint="المراسلات والردود، مثل: وعلى كتابنا المحال إلى لجنة أوضاع اللاعبين وانتقالاتهم بتاريخ 2026/12/27م."><textarea name="refs" rows={3} defaultValue={(p?.refs ?? []).join("\n")} /></Field>
+      <Field label="نص الحكم في القرار (اختياري)" full hint="اتركه فارغًا ليُكتب تلقائيًا حسب الحكم ونتيجة المباراة"><textarea name="rulingText" rows={2} defaultValue={p?.rulingText ?? ""} /></Field>
+      <div style={{ alignSelf: "end" }}><Submit className="btn btn-light">{p ? "💾 حفظ" : "+ تسجيل الاحتجاج"}</Submit></div>
+    </form>
+  );
+  return (
+    <div className="card">
+      <h3>⚖ الاحتجاجات</h3>
+      <p className="muted" style={{ fontSize: ".82rem", marginTop: 0 }}>عند حسم الاحتجاج يُضاف تلقائيًا إلى قرار الجولة: بند «وعلى الاحتجاج المقدم من نادي…» في «بعد الاطلاع»، ومادة «الاحتجاجات» بنص الحكم. الاحتجاج «قيد الدراسة» لا يظهر في القرار.</p>
+      {rows.map((p) => (
+        <div key={p.id} className="box mt" style={{ padding: ".5rem .7rem" }}>
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <strong>احتجاج نادي {name(p.clubId)}{p.filedOn ? ` — ${p.filedOn}` : ""}</strong>
+            <span className="row" style={{ gap: 6 }}><Badge v={[PROTEST_RULING[p.ruling] ?? p.ruling, p.ruling === "PENDING" ? "b-amber" : p.ruling === "ACCEPTED" ? "b-green" : "b-gray"]} />
+              {can && <form action={deleteProtest}><input type="hidden" name="matchId" value={m.id} /><input type="hidden" name="id" value={p.id} /><Submit className="btn btn-sm btn-ghost" confirm="حذف الاحتجاج؟">✕</Submit></form>}</span>
+          </div>
+          {p.subject && <div className="muted" style={{ fontSize: ".85rem" }}>{p.subject}</div>}
+          {can ? <details className="mt"><summary style={{ cursor: "pointer", fontSize: ".85rem" }}>تعديل / الحكم</summary><Form p={p} /></details>
+            : (p.refs ?? []).length > 0 && <ul style={{ margin: ".3rem 0 0", fontSize: ".85rem" }}>{p.refs.map((x, i) => <li key={i}>{x}</li>)}</ul>}
+        </div>
+      ))}
+      {can && <details className="mt" open={!rows.length ? false : undefined}><summary style={{ cursor: "pointer", fontWeight: 600 }}>+ تسجيل احتجاج نادٍ</summary><Form /></details>}
+    </div>
   );
 }
 

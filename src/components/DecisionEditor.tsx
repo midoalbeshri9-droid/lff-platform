@@ -29,12 +29,13 @@ function Rows({ cols, rows, onChange, addLabel }: { cols: Col[]; rows: DecisionR
   );
 }
 
-type SKey = "playerSanctions" | "staffSanctions" | "clubSanctions" | "fanSanctions";
+type SKey = "playerSanctions" | "staffSanctions" | "clubSanctions" | "fanSanctions" | "protests";
 const SANCTION_LISTS: [SKey, string, string][] = [
   ["playerSanctions", "عقوبات اللاعبين", "يعاقب اللاعب () رقم البطاقة الرياضية () من كبار فريق () بالإيقاف عن المشاركة مع فريقه لعدد (1) مباراة واحدة، وذلك طبقًا لنص المادة () من لائحة الجزاءات."],
   ["staffSanctions", "عقوبات المرافقين", "يعاقب () فريق () () بالإيقاف عن مرافقة فريقه لعدد (1) مباراة واحدة، وذلك طبقًا لنص المادة () من لائحة الجزاءات."],
   ["clubSanctions", "عقوبات الأندية", "يعاقب نادي () بغرامة مالية قدرها ( د.ل) ، وذلك طبقًا لنص المادة () الفقرة () من لائحة الجزاءات."],
   ["fanSanctions", "عقوبات الجمهور", "يعاقب نادي () بغرامة مالية قدرها ( د.ل) ، وذلك طبقًا لنص المادة () الفقرة () من لائحة الجزاءات."],
+  ["protests", "الاحتجاجات", "يقبل الاحتجاج المقدم من نادي () في مباراته أمام نادي () شكلًا، ويرفض في الموضوع وتعتمد نتيجة المباراة كما انتهت عليه ()."],
 ];
 
 const recount = (intro: string, n: number) => intro.replace(/وعددهم \(\d+\)/, `وعددهم (${n})`);
@@ -43,7 +44,7 @@ export function DecisionEditor({ id, initial, number, issueDate, clubs, roles, r
   id: number; initial: DecisionContent; number: string; issueDate: string; clubs: string[]; roles: string[]; reasons: string[];
   action: (f: FormData) => Promise<void>; printHref: string;
 }) {
-  const [c, setC] = useState<DecisionContent>(initial);
+  const [c, setC] = useState<DecisionContent>({ ...initial, protests: initial.protests ?? [], protestRefs: initial.protestRefs ?? [] });
   const op = useRef<HTMLInputElement>(null);
   const go = (v: string, ask?: string) => (e: React.MouseEvent) => { if (ask && !confirm(ask)) { e.preventDefault(); return; } op.current!.value = v; };
   const up = <K extends keyof DecisionContent>(k: K, v: DecisionContent[K]) => setC((p) => ({ ...p, [k]: v }));
@@ -67,6 +68,10 @@ export function DecisionEditor({ id, initial, number, issueDate, clubs, roles, r
       <div className="card"><h3>بعد الاطلاع</h3>
         <p className="muted" style={{ fontSize: ".82rem", margin: 0 }}>كل سطر بند مستقل — تُحفظ هذه البنود وتُستخدم تلقائيًا في القرارات التالية للمسابقة.</p>
         <textarea rows={Math.max(6, c.preamble.length + 1)} value={c.preamble.join("\n")} onChange={(e) => up("preamble", e.target.value.split("\n"))} style={{ width: "100%", lineHeight: 1.8 }} />
+        <div className="mt"><strong style={{ fontSize: ".9rem" }}>بنود الاحتجاجات ({(c.protestRefs ?? []).length})</strong>
+          <p className="muted" style={{ fontSize: ".8rem", margin: 0 }}>تُولَّد من احتجاجات المباريات وتظهر قبل «وعلى ما أقرته لجنة تنظيم المسابقات» — خاصة بهذا القرار فقط.</p>
+          <textarea rows={Math.max(2, (c.protestRefs ?? []).length + 1)} value={(c.protestRefs ?? []).join("\n")} onChange={(e) => up("protestRefs", e.target.value.split("\n"))} style={{ width: "100%", lineHeight: 1.8 }} placeholder="وعلى الاحتجاج المقدم من نادي () في مباراته أمام نادي ()." />
+        </div>
       </div>
 
       <div className="card"><h3>المادة (1): اعتماد النتائج</h3>
@@ -88,7 +93,7 @@ export function DecisionEditor({ id, initial, number, issueDate, clubs, roles, r
         {T("staffIntro")}
         <Rows cols={STAFF_COLS} rows={c.staff} onChange={(r) => { up("staff", r); up("staffIntro", recount(c.staffIntro, r.length)); }} addLabel="مرافق يدويًا" />
       </div>
-      <div className="card"><h3>العقوبات</h3>
+      <div className="card"><h3>العقوبات والاحتجاجات</h3>
         <div className="field"><label>نص المادة للإيقاف التلقائي (الطرد وتراكم الإنذارات)</label>
           <input type="text" value={c.banArticle} onChange={(e) => {
             const v = e.target.value, old = c.banArticle;
@@ -98,13 +103,13 @@ export function DecisionEditor({ id, initial, number, issueDate, clubs, roles, r
           <span className="muted" style={{ fontSize: ".78rem" }}>يُستبدل في فقرات العقوبات المولّدة ويُنقل للقرارات التالية</span></div>
         {SANCTION_LISTS.map(([k, label, tpl]) => (
           <div key={k} className="mt">
-            <strong>{label} ({c[k].length})</strong>
-            {c[k].map((x, i) => (
+            <strong>{label} ({(c[k] ?? []).length})</strong>
+            {(c[k] ?? []).map((x, i) => (
               <div key={i} className="row" style={{ alignItems: "start", marginTop: 4 }}><strong>{i + 1}-</strong>
-                <textarea rows={2} value={x} onChange={(e) => up(k, c[k].map((y, j) => (j === i ? e.target.value : y)))} style={{ flex: 1 }} />
-                <button type="button" className="btn btn-sm btn-ghost" onClick={() => up(k, c[k].filter((_, j) => j !== i))}>✕</button></div>
+                <textarea rows={2} value={x} onChange={(e) => up(k, (c[k] ?? []).map((y, j) => (j === i ? e.target.value : y)))} style={{ flex: 1 }} />
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => up(k, (c[k] ?? []).filter((_, j) => j !== i))}>✕</button></div>
             ))}
-            <button type="button" className="btn btn-sm btn-light" style={{ marginTop: 4 }} onClick={() => up(k, [...c[k], tpl])}>+ إضافة</button>
+            <button type="button" className="btn btn-sm btn-light" style={{ marginTop: 4 }} onClick={() => up(k, [...(c[k] ?? []), tpl])}>+ إضافة</button>
           </div>
         ))}
         <p className="muted" style={{ fontSize: ".8rem" }}>كل قسم يظهر في القرار مادةً مستقلة فقط إن كان فيه فقرات.</p>

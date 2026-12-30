@@ -22,7 +22,12 @@ export async function DecisionDoc({ d, publicView }: { d: typeof roundDecisions.
   const dateTxt = d.issueDate ? d.issueDate.replace(/-/g, "/") : "....../....../......";
   let art = 1;
   const cards = [c.players.length > 0, c.staff.length > 0];
-  const SECTIONS: [string, string[]][] = [["عقوبات اللاعبين", c.playerSanctions], ["عقوبات المرافقين", c.staffSanctions], ["عقوبات الأندية", c.clubSanctions], ["عقوبات الجمهور", c.fanSanctions]];
+  const SECTIONS: [string, string[]][] = [["عقوبات اللاعبين", c.playerSanctions], ["عقوبات المرافقين", c.staffSanctions], ["عقوبات الأندية", c.clubSanctions], ["عقوبات الجمهور", c.fanSanctions], ["الاحتجاجات", c.protests ?? []]];
+  // بنود الاحتجاجات تُدرج قبل «وعلى ما أقرته لجنة…» (آخر بند عادةً)
+  const pre = c.preamble.filter((x) => x.trim());
+  const pRefs = c.protestRefs ?? [];
+  const cut = pre.length && /ما أقرته/.test(pre[pre.length - 1]) ? pre.length - 1 : pre.length;
+  const preamble = [...pre.slice(0, cut), ...pRefs, ...pre.slice(cut)];
   const Head = ({ prefix }: { prefix: string }) => (
     <div className="dz-head">
       <img src="/img/logo-256.png" alt="" />
@@ -46,7 +51,7 @@ export async function DecisionDoc({ d, publicView }: { d: typeof roundDecisions.
             <div className="dz-subject">{c.subject}</div>
             <ul className="dz-bul"><li><u>لجنة تنظيم المسابقات</u></li></ul>
             <div className="dz-after"><u>بعد الاطلاع</u></div>
-            <div className="dz-pre">{c.preamble.map((p, i) => <div key={i}>- {p.replace(/^[-–•]\s*/, "")}</div>)}</div>
+            <div className="dz-pre">{preamble.map((p, i) => <div key={i}>- {p.replace(/^[-–•]\s*/, "")}</div>)}</div>
             <div className="dz-art">(قـــــرّرت)</div>
 
             <div className="dz-keep dz-next">{ART(art++)}<p className="dz-p">{c.resultsIntro}</p></div>
@@ -74,7 +79,7 @@ export async function DecisionDoc({ d, publicView }: { d: typeof roundDecisions.
 
             {SECTIONS.filter(([, l]) => l.length > 0).map(([title, l]) => (
               <div key={title}>
-                <div className="dz-keep dz-next">{ART(art++)}<div className="dz-sub">({title}) ✍</div></div>
+                <div className="dz-keep dz-next">{ART(art++)}<div className="dz-sub">{title === "الاحتجاجات" ? <u>{title}</u> : <>({title}) ✍</>}</div></div>
                 {l.map((x, i) => <p key={i} className="dz-p dz-keep"><b>{i + 1}-</b> {publicView ? x.replace(/\s*رقم البطاقة الرياضية \([^)]*\)/g, "") : x}</p>)}
               </div>
             ))}

@@ -184,7 +184,10 @@ async function Fixtures({ id, manage, teams, stages, stage, round, edit }: { id:
             </form>
           ) : groupsIn.map((g) => (
             <section key={g}>
-              {groupsIn.length > 1 && <h3 className="lg-h3" style={{ margin: "10px 0 8px" }}>{g ? `المجموعة ${g}` : "مباريات أخرى"}</h3>}
+              <div className="row" style={{ justifyContent: "space-between", margin: "10px 0 8px" }}>
+                {groupsIn.length > 1 ? <h3 className="lg-h3" style={{ margin: 0 }}>{g ? `المجموعة ${g}` : "مباريات أخرى"}</h3> : <span />}
+                <Link className="btn btn-sm btn-light" target="_blank" href={`/print/observers-schedule/${id}?stage=${stage.id}&round=${cur}${g ? `&group=${encodeURIComponent(g)}` : ""}`}>🖨 جدول المراقبين{g && groupsIn.length > 1 ? ` (${g})` : ""}</Link>
+              </div>
               <div className="lg-matches">{list.filter((x) => (x.m.groupName ?? "") === g).map(({ m, home, away }) => {
                 const played = m.status === "PLAYED" || m.status === "FORFEIT";
                 return (

@@ -57,6 +57,7 @@ function clean(raw: unknown): DecisionContent {
     playersIntro: s(c.playersIntro), players: rows(c.players), staffIntro: s(c.staffIntro), staff: rows(c.staff),
     banArticle: s(c.banArticle),
     playerSanctions: list(c.playerSanctions), staffSanctions: list(c.staffSanctions), clubSanctions: list(c.clubSanctions), fanSanctions: list(c.fanSanctions),
+    protestRefs: list(c.protestRefs), protests: list(c.protests),
     extra: (Array.isArray(c.extra) ? c.extra : []).map((e) => ({ title: s(e.title), body: s(e.body) })).filter((e) => e.body.trim()),
     closing: s(c.closing), signerName: s(c.signerName), signerTitle: s(c.signerTitle),
   };

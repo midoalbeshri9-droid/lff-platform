@@ -675,6 +675,8 @@ export type DecisionContent = {
   staffSanctions: string[]; // عقوبات المرافقين
   clubSanctions: string[]; // عقوبات الأندية
   fanSanctions: string[]; // عقوبات الجمهور
+  protestRefs?: string[]; // بنود «بعد الاطلاع» الخاصة بالاحتجاجات (تُدرج قبل «وعلى ما أقرته…»)
+  protests?: string[]; // مادة «الاحتجاجات»
   extra: { title: string; body: string }[];
   closing: string;
   signerName: string; signerTitle: string;
@@ -903,6 +905,21 @@ export const competitionSquads = pgTable("competition_squads", {
   playerId: integer("player_id").notNull().references(() => players.id),
   addedAt: ts("added_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("comp_squad_uq").on(t.competitionId, t.playerId)]);
+
+// احتجاجات الأندية على المباريات — تُضاف تلقائيًا لقرار الجولة (بنود «بعد الاطلاع» ومادة «الاحتجاجات»)
+// ruling: PENDING قيد الدراسة | REJECTED_FORM يرفض شكلًا | REJECTED_MERIT يقبل شكلًا ويرفض موضوعًا | ACCEPTED يقبل شكلًا وموضوعًا
+export const matchProtests = pgTable("match_protests", {
+  id: serial("id").primaryKey(),
+  matchId: integer("match_id").notNull().references(() => matches.id, { onDelete: "cascade" }),
+  clubId: integer("club_id").notNull().references(() => clubs.id),
+  filedOn: d("filed_on"),
+  subject: text("subject"), // موضوع الاحتجاج (للمتابعة الداخلية)
+  ruling: text("ruling").notNull().default("PENDING"),
+  rulingText: text("ruling_text"), // نص الحكم في القرار (اختياري — يحل محل النص التلقائي)
+  refs: jsonb("refs").$type<string[]>().notNull().default([]), // بنود إضافية في «بعد الاطلاع» (المراسلات والردود)
+  createdBy: integer("created_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 // طلبات الأندية على المباريات (تأجيل)
 export const matchRequests = pgTable("match_requests", {

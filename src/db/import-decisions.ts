@@ -21,6 +21,7 @@ type Dec = {
   playerSanctions: { name: string; card: string; club: string; matches: number; fine: number; article: string; reason: string }[];
   staffSanctions: { name: string; club: string; role: string; matches: number; fine: number; article: string; reason: string }[];
   clubSanctions: { club: string; fine: number; article: string; reason: string; match: string }[];
+  protests?: { club: string; match: string; ruling: "REJECTED_FORM" | "REJECTED_MERIT" | "ACCEPTED"; refs?: string[]; text?: string }[];
   skipped: string[];
 };
 const BY = "إدخال قرارات لجنة المسابقات";
@@ -163,6 +164,18 @@ async function run(apply: boolean, file: string, reportFile: string) {
       out.push(`  ⚖ نادي: ${x.club} — غرامة ${x.fine} د.ل — ${x.article}`);
       if (!apply) continue;
       await db.transaction(async (tx) => { await issueSanction(tx, { targetType: "CLUB", clubId: club(x.club)!.id, competitionId: c.id, matchId: m?.id ?? null, type: "FINE", fineAmount: String(x.fine), articleText: x.article, reason: x.reason, decisionDate: d.date, notes: `قرار لجنة المسابقات رقم (${d.number})` }, BY); });
+    }
+    for (const x of d.protests ?? []) {
+      const [h, a] = x.match.split("|");
+      const m = await matchOf(h, a);
+      out.push(`  ⚖ احتجاج: نادي ${x.club} في مباراة ${h} × ${a} — ${x.ruling === "REJECTED_MERIT" ? "يقبل شكلًا ويرفض موضوعًا" : x.ruling === "REJECTED_FORM" ? "يرفض شكلًا" : "يقبل شكلًا وموضوعًا"}${x.refs?.length ? ` (+${x.refs.length} بنود مراسلات)` : ""}`);
+      if (!m) { wn(`قرار ${d.number}: مباراة الاحتجاج ${h} × ${a} غير موجودة`, { scope: "COMP" }); continue; }
+      if (!apply) continue;
+      const cid = club(x.club)!.id;
+      const [ex] = await db.select({ id: s.matchProtests.id }).from(s.matchProtests).where(and(eq(s.matchProtests.matchId, m.id), eq(s.matchProtests.clubId, cid)));
+      const v = { ruling: x.ruling, refs: x.refs ?? [], rulingText: x.text ?? null };
+      if (ex) await db.update(s.matchProtests).set(v).where(eq(s.matchProtests.id, ex.id));
+      else await db.insert(s.matchProtests).values({ matchId: m.id, clubId: cid, ...v });
     }
     for (const x of d.skipped) out.push(`  ✗ لم يُدخل: ${x}`);
     // القرار نفسه: صادر برقمه وتاريخه
